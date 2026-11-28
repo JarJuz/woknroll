@@ -43,7 +43,8 @@ function fmtAmount(amount, unit, label) {
   return label && label !== 'ks' ? `${num(amount)}× ${label}` : `${num(amount)} ks`;
 }
 
-const imgOf = (r) => { const v = S().images[r.id]; return typeof v === 'string' ? { url: v } : v; };
+// v:2 = fotky z přísnějšího filtru; starší záznamy (i „nic nenalezeno“) bereme jako nenačtené
+const imgOf = (r) => { const v = S().images[r.id]; return v && v.v === 2 && v.url ? v : null; };
 function imgStyle(r) {
   const img = imgOf(r);
   if (img?.url) return `background-image:url('${esc(img.url)}')`;
@@ -51,12 +52,12 @@ function imgStyle(r) {
   return '';
 }
 function loadImage(r) {
-  if (S().images[r.id] !== undefined) return; // null = už jsme hledali a nic
+  if (S().images[r.id]?.v === 2) return; // už hledáno novým filtrem (i když nic nenašel)
   const preload = (url) => new Promise((ok) => { if (!url) return ok(false); const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = url; });
   fetchImage(r.img || r.name, S().settings.pexelsKey, (S().imgSkip || {})[r.id] || 0).then(async (img) => {
     // fotku ukážeme až po stažení, ať nejsou prázdné karty
     if (img && !(await preload(img.url))) img = (await preload(img.alt)) ? { ...img, url: img.alt } : null;
-    update((s) => { s.images[r.id] = img || null; }, { silent: true });
+    update((s) => { s.images[r.id] = img || { v: 2, url: null }; }, { silent: true });
     if (!img) return;
     document.querySelectorAll(`[data-img="${r.id}"]`).forEach((el) => { el.style.backgroundImage = `url('${img.url}')`; el.classList.add('has-img'); });
   });
@@ -70,6 +71,7 @@ function toast(msg) {
 }
 
 // ---------- filtrování ----------
+const mainCuisine = (c) => String(c || '').split(/[\/,(]/)[0].trim();
 function filtered() {
   const st = S();
   const terms = view.q.split(',').map((t) => norm(t.trim())).filter(Boolean);
@@ -78,7 +80,7 @@ function filtered() {
     if (view.favOnly && !st.favs.includes(r.id)) return false;
     if (view.aiOnly && r.source !== 'ai') return false;
     if (view.protein && r.protein !== view.protein) return false;
-    if (view.cuisine && r.cuisine !== view.cuisine) return false;
+    if (view.cuisine && mainCuisine(r.cuisine) !== view.cuisine) return false;
     if (terms.length) {
       const hay = norm(r.name + ' ' + r.cuisine + ' ' + r.ingredients.map((i) => i.name).join(' '));
       if (!terms.every((t) => hay.includes(t))) return false;
@@ -194,7 +196,7 @@ function recipeCard(r) {
 
 function viewRecipes() {
   const list = filtered();
-  const cuisines = [...new Set(allRecipes().map((r) => r.cuisine))].sort();
+  const cuisines = [...new Set(allRecipes().map((r) => mainCuisine(r.cuisine)))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'cs'));
   const g = view.gen;
   return `
   ${view.pickDay != null ? `<div class="banner">Vybíráš oběd na <b>${DAYS[view.pickDay]}</b>. Klikni na recept. <button class="link" data-action="cancel-pick">Zrušit</button></div>` : ''}
@@ -209,14 +211,12 @@ function viewRecipes() {
     </div>` : ''}
   </section>
   <div class="filters">
-    <input id="search" type="search" placeholder="Hledat jídlo nebo suroviny (kuře, brokolice)…" value="${esc(view.q)}">
-    <div class="chips">
-      <button class="chip ${view.favOnly ? 'on' : ''}" data-action="toggle" data-k="favOnly">♥ Oblíbené</button>
-      <button class="chip ${view.aiOnly ? 'on' : ''}" data-action="toggle" data-k="aiOnly">✨ Od AI</button>
-      ${PROTEINS.filter((p) => allRecipes().some((r) => r.protein === p)).map((p) => `<button class="chip ${view.protein === p ? 'on' : ''}" data-action="set" data-k="protein" data-v="${p}">${p}</button>`).join('')}
-    </div>
-    <div class="chips">
-      ${cuisines.map((c) => `<button class="chip small ${view.cuisine === c ? 'on' : ''}" data-action="set" data-k="cuisine" data-v="${esc(c)}">${esc(c)}</button>`).join('')}
+    <input id="search" type="search" placeholder="Hledat jídlo nebo suroviny…" value="${esc(view.q)}">
+    <div class="filter-row">
+      <button class="chip ${view.favOnly ? 'on' : ''}" data-action="toggle" data-k="favOnly" title="Jen oblíbené">♥</button>
+      <button class="chip ${view.aiOnly ? 'on' : ''}" data-action="toggle" data-k="aiOnly" title="Jen vymyšlené AI">✨ AI</button>
+      <select id="f-protein" class="fsel ${view.protein ? 'on' : ''}"><option value="">Maso: vše</option>${PROTEINS.filter((p) => allRecipes().some((r) => r.protein === p)).map((p) => `<option ${view.protein === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
+      <select id="f-cuisine" class="fsel ${view.cuisine ? 'on' : ''}"><option value="">Kuchyně: vše</option>${cuisines.map((c) => `<option ${view.cuisine === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </div>
   </div>
   <div class="grid" id="grid">${list.map(recipeCard).join('') || '<p class="empty">Nic nenalezeno. Zkus jiný filtr, nebo si nech vymyslet nové recepty ✨</p>'}</div>`;
@@ -452,6 +452,8 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
+  if (el.id === 'f-cuisine') { view.cuisine = el.value; render(); return; }
   if (el.dataset.action === 'check') update((s) => { s.checked[el.dataset.key] = el.checked; });
   if (el.dataset.action === 'shop') update((s) => { s.shopOverride[el.dataset.key] = el.value; });
 });

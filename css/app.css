@@ -197,3 +197,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
 .sync-pill.ok span { color: var(--ok); }
 .sync-pill.error { border-color: #d33; }
 .sync-err { color: #d33; font-size: .78rem; max-width: 220px; }
+
+/* kompaktní filtry */
+.filter-row { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.filter-row::-webkit-scrollbar { display: none; }
+.filter-row .chip { flex-shrink: 0; }
+.fsel { flex-shrink: 0; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 6px 10px; border-radius: 999px; font-weight: 600; font-size: .9rem; }
+.fsel.on { background: var(--accent); border-color: var(--accent); color: #fff; }
