@@ -278,6 +278,11 @@ def main():
             raw.extend(deals)
         print(f'{c}: {sum(1 for d in raw if d["category"] == c)} akcí')
 
+    if len(raw) < 100:
+        # Kupi.cz nás nejspíš zablokoval (např. z cloudu vrací 403) – stará data radši nepřepisujeme.
+        print(f'CHYBA: staženo jen {len(raw)} akcí, deals.json nechávám beze změny.', file=sys.stderr)
+        sys.exit(1)
+
     items, seen = [], set()
     for cat_id, (kcats, inc, exc, opts) in RULES.items():
         for d in raw:
