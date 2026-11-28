@@ -203,7 +203,7 @@ function viewRecipes() {
     ${g.open ? `<div class="gen-form">
       <label>Mám doma / chci použít<input id="gen-ing" placeholder="např. kuřecí prsa, brokolice" value="${esc(g.ing)}"></label>
       <label>Kuchyně<select id="gen-cuisine"><option value="">Překvap mě</option>${CUISINES.map((c) => `<option ${g.cuisine === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-      <label>Počet<select id="gen-count">${[2, 4, 6].map((n) => `<option ${g.count == n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Kolik receptů<select id="gen-count">${[2, 4, 6].map((n) => `<option value="${n}" ${g.count == n ? 'selected' : ''}>${n} ${n < 5 ? 'recepty' : 'receptů'}</option>`).join('')}</select></label>
       <button class="btn primary" data-action="generate" ${g.busy ? 'disabled' : ''}>${g.busy ? '<span class="spin"></span> Vařím nápady…' : 'Vymyslet'}</button>
       ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
     </div>` : ''}
