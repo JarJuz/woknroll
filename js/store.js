@@ -1,4 +1,4 @@
-// Stav aplikace. Zatím localStorage; ve 2. fázi se napojí Firebase (sync Mac <-> mobil).
+// Stav aplikace: lokálně v localStorage (funguje i offline) a po přihlášení se synchronizuje přes Firestore (sync.js).
 const KEY = 'woknroll-v1';
 
 export const DEFAULT_SETTINGS = {
@@ -16,25 +16,45 @@ const empty = () => ({
   aiRecipes: [],      // vygenerované recepty
   favs: [],           // id oblíbených
   hidden: [],         // id receptů, které nechceme
-  images: {},         // id receptu -> URL fotky
+  images: {},         // id receptu -> {url, credit, link} | null
+  imgSkip: {},        // id receptu -> kolikátou fotku vzít
   plan: [null, null, null, null, null, null, null], // Po..Ne -> id receptu
   checked: {},        // klíč položky nákupu -> true
   shopOverride: {},   // klíč položky -> obchod
 });
+export const SYNC_KEYS = Object.keys(empty());
+
+function normalize(raw) {
+  const s = { ...empty(), ...(raw || {}) };
+  s.settings = { ...DEFAULT_SETTINGS, ...(raw?.settings || {}) };
+  if (s.settings.geminiModel?.startsWith('gemini-2')) s.settings.geminiModel = 'auto';
+  return s;
+}
 
 let state;
-try {
-  const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-  state = raw ? { ...empty(), ...raw, settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}), ...(raw.settings?.geminiModel?.startsWith('gemini-2') ? { geminiModel: 'auto' } : {}) } } : empty();
-} catch {
-  state = empty();
-}
+try { state = normalize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { state = normalize(null); }
 
 const listeners = new Set();
+let pushHook = null; // nastaví sync.js: (změněná pole) => zápis do cloudu
+
 export const getState = () => state;
+export const subscribe = (l) => listeners.add(l);
+export const setPushHook = (fn) => { pushHook = fn; };
+
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
 export function update(fn, { silent = false } = {}) {
+  const before = Object.fromEntries(SYNC_KEYS.map((k) => [k, JSON.stringify(state[k])]));
   fn(state);
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  save();
+  const changed = SYNC_KEYS.filter((k) => JSON.stringify(state[k]) !== before[k]);
+  if (changed.length && pushHook) pushHook(Object.fromEntries(changed.map((k) => [k, state[k]])));
   if (!silent) listeners.forEach((l) => l(state));
 }
-export const subscribe = (l) => listeners.add(l);
+
+// Data přišla z cloudu (od druhého zařízení) – přepíšeme lokální stav, bez zpětného zápisu.
+export function applyRemote(data) {
+  state = normalize({ ...state, ...data });
+  save();
+  listeners.forEach((l) => l(state));
+}

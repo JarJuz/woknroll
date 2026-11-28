@@ -401,6 +401,8 @@ document.addEventListener('click', async (e) => {
   if (a === 'check' || a === 'shop') return; // řeší change
   e.stopPropagation();
   switch (a) {
+    case 'signin': syncApi?.signIn(); break;
+    case 'signout': if (confirm('Odhlásit? Data zůstanou v tomto zařízení i v cloudu.')) syncApi?.signOut(); break;
     case 'tab': view.tab = el.dataset.tab; view.modal = null; if (view.tab !== 'recipes') view.pickDay = null; render(); scrollTo(0, 0); break;
     case 'open':
       if (view.pickDay != null) { const d = view.pickDay; view.pickDay = null; view.tab = 'week'; update((s) => { s.plan[d] = id; }); toast(`Přidáno na ${DAYS[d]}`); }
@@ -469,5 +471,21 @@ document.addEventListener('submit', (e) => {
   toast('Uloženo');
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && view.modal) { view.modal = null; render(); } });
+
+// ---------- synchronizace (Firebase) ----------
+let syncApi = null;
+function renderSync(st) {
+  const el = document.getElementById('sync');
+  if (!el) return;
+  if (!st || st.status === 'off') { el.innerHTML = `<button class="btn small" data-action="signin">☁️ Přihlásit a sdílet</button>`; return; }
+  const icon = { loading: '⏳', saving: '↻', ok: '✓', error: '⚠️' }[st.status] || '';
+  const tip = st.status === 'error' ? st.msg : st.status === 'ok' ? `Synchronizováno · ${st.user?.email}` : 'Synchronizuji…';
+  el.innerHTML = `<button class="sync-pill ${st.status}" data-action="signout" title="${esc(tip)} (klikni pro odhlášení)">
+    ${st.user?.photo ? `<img src="${esc(st.user.photo)}" alt="" referrerpolicy="no-referrer">` : '👤'}<span>${icon}</span></button>
+    ${st.status === 'error' ? `<span class="sync-err">${esc(st.msg)}</span>` : ''}`;
+}
+renderSync(null);
+import('./sync.js').then((m) => { syncApi = m; m.initSync(renderSync); })
+  .catch((e) => { console.warn('Synchronizace nedostupná', e); document.getElementById('sync').innerHTML = '<span class="sync-err" title="Bez připojení – data se ukládají jen v tomto zařízení">offline</span>'; });
 
 render();

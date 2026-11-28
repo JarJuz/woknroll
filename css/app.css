@@ -165,7 +165,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
 
 /* mobile */
 @media (max-width: 720px) {
-  .top { padding: 10px 16px; }
+  /* backdrop-filter by z hlavičky udělal kontejner pro position:fixed a spodní lišta by skončila nahoře */
+  .top { padding: 10px 16px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
   .brand small { display: none; }
   .tabs { position: fixed; bottom: 0; left: 0; right: 0; border-radius: 0; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); justify-content: space-around; background: var(--surface); border-top: 1px solid var(--line); }
   .tabs button { display: grid; justify-items: center; font-size: 1.2rem; padding: 6px 10px; }
@@ -187,3 +188,12 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
   .overlay { padding: 0; align-items: end; }
   .modal { border-radius: 20px 20px 0 0; max-height: 92vh; }
 }
+
+/* sync */
+#sync { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.btn.small { padding: 6px 12px; font-size: .85rem; }
+.sync-pill { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px 3px 3px; cursor: pointer; font-weight: 700; }
+.sync-pill img { width: 28px; height: 28px; border-radius: 50%; }
+.sync-pill.ok span { color: var(--ok); }
+.sync-pill.error { border-color: #d33; }
+.sync-err { color: #d33; font-size: .78rem; max-width: 220px; }
