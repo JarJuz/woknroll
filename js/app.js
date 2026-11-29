@@ -450,12 +450,12 @@ function viewSettings() {
   <form class="settings" id="settings">
     <label>Počet porcí<input type="number" min="1" max="8" name="portions" value="${s.portions}"></label>
     <label>Obchody (oddělené čárkou)<input name="shops" value="${esc(s.shops.join(', '))}"></label>
-    <label>Co nejíme (AI tyto suroviny nikdy nepoužije)<textarea name="avoid" rows="3">${esc(s.avoid)}</textarea></label>
-    <label>Co máme rádi<textarea name="likes" rows="2">${esc(s.likes)}</textarea></label>
-    <label>Vybavení kuchyně (AI podle toho píše postup)<textarea name="equipment" rows="2">${esc(s.equipment || '')}</textarea></label>
+    <label>Co nejíme (AI tyto suroviny nikdy nepoužije)<textarea class="autosize" name="avoid" rows="3">${esc(s.avoid)}</textarea></label>
+    <label>Co máme rádi<textarea class="autosize" name="likes" rows="2">${esc(s.likes)}</textarea></label>
+    <label>Vybavení kuchyně (AI podle toho píše postup)<textarea class="autosize" name="equipment" rows="2">${esc(s.equipment || '')}</textarea></label>
     <fieldset>
       <legend>✨ Gemini (generování receptů, zdarma)</legend>
-      <p class="muted">Klíč získáš na <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (stačí osobní Google účet). Ukládá se jen v tomto prohlížeči.</p>
+      <p class="muted">Klíč získáš na <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (stačí osobní Google účet). Po přihlášení se uloží do vašeho sdíleného cloudu, takže ho na dalších zařízeních nemusíte zadávat znovu.</p>
       <label>API klíč<input type="password" name="geminiKey" value="${esc(s.geminiKey)}" autocomplete="off"></label>
       <label>Model (auto = zkouší postupně dostupné modely)<input name="geminiModel" value="${esc(s.geminiModel)}"></label>
     </fieldset>
@@ -618,7 +618,10 @@ function render() {
   document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : '';
   document.body.classList.toggle('noscroll', !!(view.modal || view.cook));
   updateTimers();
+  document.querySelectorAll('textarea.autosize').forEach(autosize);
 }
+// Textové pole tak vysoké, aby byl vidět celý text bez scrollování.
+function autosize(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
 function renderGrid() {
   const grid = document.getElementById('grid');
   if (grid) grid.innerHTML = filtered().map(recipeCard).join('') || '<p class="empty">Nic nenalezeno.</p>';
@@ -787,6 +790,7 @@ document.addEventListener('change', (e) => {
   if (el.dataset.action === 'shop') update((s) => { s.shopOverride[el.dataset.key] = el.value; });
 });
 document.addEventListener('input', (e) => {
+  if (e.target.matches?.('textarea.autosize')) autosize(e.target);
   if (e.target.id === 'search') { view.q = e.target.value; renderGrid(); }
   if (e.target.id === 'tips-search') {
     view.tipsQ = e.target.value;
@@ -882,3 +886,4 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 render();
+window.addEventListener('resize', () => document.querySelectorAll('textarea.autosize').forEach(autosize));

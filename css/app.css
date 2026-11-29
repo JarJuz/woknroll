@@ -314,3 +314,4 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
   #timer-bar { top: calc(62px + env(safe-area-inset-top)); bottom: auto; left: 12px; right: 12px; width: auto; }
   #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
+textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-height: 1.4; }
