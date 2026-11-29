@@ -339,12 +339,14 @@ export async function trainingAction(a, el, p, date) {
       g.place = document.getElementById('t-sg-place').value; g.minutes = +document.getElementById('t-sg-min').value;
       if (!g.parts.length) { g.err = 'Vyber aspoň jednu partii.'; render(); return true; }
       g.busy = true; g.err = ''; render();
+      try {
       const recent = [];
       for (let k = 1; k <= 7; k++) { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - k); const ww = workout(p, d.toISOString().slice(0, 10)); if (ww.items.length) recent.push(`${d.toISOString().slice(0, 10)}: ${ww.items.map((x) => exByKey(x.key)?.name).join(', ')}`); }
-      const allowed = EXERCISES.filter((e) => g.parts.includes(e.part) && (g.place === 'posilovna' || e.eq !== 'posilovna') && !(preg(p) && e.preg === 'ne'));
-      try { g.plan = await ctx.suggestWorkout({ person: p, parts: g.parts.map((x) => PARTS.find((y) => y.id === x).label), place: g.place, minutes: g.minutes, allowed, recent, pregnant: preg(p) }); }
-      catch (e) { g.err = e.message; }
-      g.busy = false; render(); return true;
+      const allowed = allExercises().filter((e) => g.parts.includes(e.part) && (g.place === 'posilovna' || e.eq !== 'posilovna') && !(preg(p) && e.preg === 'ne'));
+      g.plan = await ctx.suggestWorkout({ person: p, parts: g.parts.map((x) => PARTS.find((y) => y.id === x).label), place: g.place, minutes: g.minutes, allowed, recent, pregnant: preg(p) });
+      } catch (e) { g.err = e.message || 'Návrh se nepovedl, zkus to znovu.'; }
+      finally { g.busy = false; render(); }
+      return true;
     }
     case 'd-t-sg-use': {
       for (const it of tv.suggest.plan.items) {
