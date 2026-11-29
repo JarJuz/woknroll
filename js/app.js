@@ -4,6 +4,7 @@ import { getState, update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition } from './ai.js';
 import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { TIPS, HOW } from './tips.js';
+import { VERSION } from './version.js';
 import { ACTIVITY, GOALS, LUNCH_SHARE, dailyKcal, lunchKcal, personFactor, recipeFactor, pregWeekNow, trimester, anyPregnant, pregnancyWarnings } from './nutrition.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
@@ -556,6 +557,8 @@ function viewSettings() {
           ${li('Chutná vám', t.liked)}${li('Oblíbené suroviny', t.likedIngredients)}${li('Nechutná / skryté', t.disliked)}${li('Často nahrazujete', t.replaced)}`;
       })()}
     </fieldset>
+    <p class="version-line">Wok'n'Roll · <b>verze ${VERSION.n}</b> · ${new Date(VERSION.date.replace(' ', 'T')).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+      <button type="button" class="btn ghost small" data-action="check-update">🔄 Zkontrolovat aktualizaci</button></p>
     <div class="row"><button class="btn primary" type="submit">Uložit</button>
     <button class="btn ghost" type="button" data-action="unhide">Obnovit skryté recepty (${S().hidden.length})</button></div>
   </form>`;
@@ -762,6 +765,16 @@ document.addEventListener('click', async (e) => {
     }
     case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); updateTimers(); break;
     case 'add-custom': addCustom(); break;
+    case 'check-update': {
+      toast('Kontroluji…');
+      try {
+        const txt = await (await fetch('js/version.js', { cache: 'no-store' })).text();
+        const n = +(txt.match(/n:\s*(\d+)/) || [])[1];
+        if (n > VERSION.n) { toast(`Načítám verzi ${n}…`); await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); location.reload(); }
+        else toast(`✓ Máte nejnovější verzi ${VERSION.n}`);
+      } catch { toast('Nejde ověřit – jste offline?'); }
+      break;
+    }
     case 'person-add': update((s) => { s.settings.people = [...(s.settings.people || []), { id: `osoba${Date.now().toString(36)}`, name: '', sex: 'f', age: 30, height: 170, weight: 70, activity: 1.35, goal: 'keep' }]; s.settings.portions = s.settings.people.length; }); break;
     case 'person-del': update((s) => { s.settings.people.splice(+el.dataset.i, 1); s.settings.portions = s.settings.people.length; }); break;
     case 'own-toggle': view.own.open = !view.own.open; if (!view.own.open) stopDictation(); render(); break;
@@ -1080,7 +1093,7 @@ import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) 
 // ---------- automatická aktualizace ----------
 // GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
 // novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
-const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/diary.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/diary.js', 'js/version.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {
@@ -1101,5 +1114,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRecipe, rerenderIf: (tab) => { if (view.tab === tab) render(); },
   estimate: (text) => estimateNutrition({ settings: S().settings, text }) });
 
+document.getElementById('ver').textContent = `v${VERSION.n}`;
 render();
 window.addEventListener('resize', () => document.querySelectorAll('textarea.autosize').forEach(autosize));
