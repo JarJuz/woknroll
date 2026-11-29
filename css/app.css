@@ -441,3 +441,39 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 .diary-card .stat-grid div { padding: 8px 10px; }
 .diary-card .stat-grid b { font-size: 1.1rem; }
 .diary-card .stat-grid span { font-size: .7rem; }
+.brand { align-items: center; }
+.brand img.logo { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
+
+/* 🏋️ trénink */
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 10px; }
+.seg button { border: 0; background: transparent; padding: 9px; border-radius: 9px; font-weight: 700; color: var(--muted); cursor: pointer; font-size: .95rem; }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.train-sum .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 10px; }
+.rest-sel { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+.rest-sel select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.ex-card { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; margin-top: 12px; box-shadow: var(--shadow); }
+.ex-head { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+.ex-head img, .ex-pick img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; background: #fff; flex-shrink: 0; }
+.ex-noimg { width: 56px; height: 56px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; font-size: 1.6rem; flex-shrink: 0; }
+.sets { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.sets th { font-size: .7rem; color: var(--muted); font-weight: 600; text-align: left; padding: 0 4px 4px; }
+.sets td { padding: 3px 4px; text-align: center; }
+.sets td:first-child { color: var(--muted); font-size: .85rem; width: 22px; }
+.sets input { width: 100%; min-width: 0; padding: 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: center; }
+.sets tr.done input { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
+.icon.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.cardio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.cardio-row label { display: grid; gap: 4px; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.cardio-row input { padding: 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+.parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.parts div { display: flex; justify-content: space-between; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; font-size: .85rem; }
+.parts div.none { opacity: .45; }
+.ex-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.ex-list li { display: flex; gap: 6px; align-items: center; }
+.ex-pick { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 12px; padding: 6px; cursor: pointer; }
+.ex-pick > span { display: grid; gap: 2px; min-width: 0; }
+.ex-imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ex-imgs img { width: 100%; border-radius: 12px; background: #fff; aspect-ratio: 4 / 3; object-fit: contain; }
+.sg-list { padding-left: 20px; display: grid; gap: 6px; }
+@media (max-width: 520px) { .train-sum .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.brand span { white-space: nowrap; }

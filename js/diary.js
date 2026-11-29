@@ -2,6 +2,8 @@
 // Potraviny: Open Food Facts (hledání + čárové kódy), vlastní/nedávné potraviny, obědy z plánu, odhad přes Gemini, ručně.
 // Data: localStorage (offline) + Firestore households/domov/diary/{RRRR-MM}, klíč „idOsoby|datum“.
 import { dailyKcal, personFactor, pregWeekNow } from './nutrition.js';
+import { BASIC_FOODS } from './foods-basic.js';
+import { initTraining, viewTraining, viewTrainingModal, trainingAction, trainingChange, trainingInput, trainingModalOpen, closeTrainingModal, trainingBack } from './training.js';
 
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
 
@@ -24,11 +26,18 @@ let syncApi = null;  // sync.js (po přihlášení)
 const watching = {}; // RRRR-MM -> unsubscribe
 let syncErr = '';
 
-const dv = { person: null, date: null, add: null, edit: null, suggest: null };
+const dv = { person: null, date: null, add: null, edit: null, suggest: null, mode: 'food' };
 const iso = (d) => d.toISOString().slice(0, 10);
 const shiftDay = (date, n) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 
-export function initDiary(c) { ctx = c; }
+export function initDiary(c) {
+  ctx = c;
+  initTraining({ ...c, getRaw: (k) => cache[k], setRaw, keys: (prefix) => Object.keys(cache).filter((k) => k.startsWith(prefix)), lineChart });
+}
+function setRaw(k, v) {
+  cache[k] = v; saveLocal();
+  if (syncApi?.sync?.user) syncApi.saveDiary(k.split('|')[1].slice(0, 7), k, v).catch((e) => { syncErr = e.code === 'permission-denied' ? 'perm' : e.message; ctx.rerenderIf('diary'); });
+}
 export function setDiarySync(m) { syncApi = m; }
 
 function person() {
@@ -169,15 +178,51 @@ const offFood = (p) => {
 };
 const OFF_FIELDS = 'code,product_name,product_name_cs,brands,nutriments,serving_size';
 // Hledání: nový rychlý vyhledávač Open Food Facts, při chybě starší API (to má limit 10 dotazů/min).
-async function searchOff(q) {
+// Obchody → jejich vlastní značky (na obalech je značka, ne název obchodu)
+const STORE_BRANDS = {
+  lidl: ['pilos', 'milbona', 'chef select', 'crownfield', 'freeway', 'solevita', 'favorina', 'vitasia', 'kania', 'deluxe', 'alesto', 'snack day', 'combino', 'ocean sea', 'sondey', 'vemondo', 'bellarom', 'fin carré', 'italiamo', 'baresa', 'linessa', 'harvest basket', 'gelatelli'],
+  kaufland: ['k-classic', 'k-bio', 'k-purland', 'k-take it veggie', 'k-free', 'k-favourites'],
+  tesco: ['tesco', 'tesco finest', 'tesco value', 'tesco everyday'],
+  albert: ['albert', 'albert excellent', "nature's promise", 'albert quality', 'albert bio'],
+  billa: ['billa', 'clever', 'billa bio', 'billa premium', 'ja! natürlich'],
+  penny: ['karlova koruna', 'penny', 'naše', 'penny ready'],
+  globus: ['globus', 'váš výběr'],
+};
+const nrm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Hledání: rychlý vyhledávač Open Food Facts (po stránkách), u obchodů hledá podle jejich značek a dofiltruje slova.
+// Vrací { items, more }.
+async function searchOff(q, page = 1) {
+  const words = nrm(q).split(/\s+/).filter(Boolean);
+  const store = words.find((w) => STORE_BRANDS[w]);
+  const rest = words.filter((w) => w !== store);
+  const sal = async (query, size, pg = page) => {
+    const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&page_size=${size}&page=${pg}&langs=cs&fields=${OFF_FIELDS}`);
+    if (!r.ok) throw new Error('bad');
+    const d = await r.json();
+    return { items: (d.hits || []).map(offFood).filter(Boolean), more: pg < (d.page_count || 1), pages: d.page_count || 1 };
+  };
+  // jogurt ~ yoghurt apod. – názvy výrobků bývají v různých jazycích
+  const SYN = { jogurt: ['jogurt', 'yog', 'joghurt'], syr: ['syr', 'cheese', 'formaggio', 'gouda', 'eidam', 'mozzarell', 'parmez', 'parmigian'], mleko: ['mleko', 'milk', 'milch'], sunka: ['sunka', 'ham', 'schinken'], cokolada: ['cokolad', 'chocola', 'schoko'], chleb: ['chleb', 'bread', 'brot'] };
+  const hit = (f, w) => (SYN[w] || [w]).some((x) => nrm(`${f.name} ${f.brand}`).includes(x));
   try {
-    const r = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=30&langs=cs&fields=${OFF_FIELDS}`);
-    if (r.ok) { const hits = ((await r.json()).hits || []).map(offFood).filter(Boolean); if (hits.length) return hits; }
+    if (store) {
+      const bq = STORE_BRANDS[store].map((b) => `brands:"${b}"`).join(' OR ');
+      if (!rest.length) return sal(bq, 100);
+      // obchod + slovo: projdi víc stránek najednou a dofiltruj (vyhledávač kombinaci neumí)
+      const first = await sal(bq, 100, 1);
+      const others = await Promise.all([...Array(Math.min(first.pages, 8) - 1)].map((_, k) => sal(bq, 100, k + 2).catch(() => ({ items: [] }))));
+      const all = [first, ...others].flatMap((r) => r.items);
+      return { items: all.filter((f) => rest.every((w) => hit(f, w))), more: false };
+    }
+    const res = await sal(q, 40);
+    if (res.items.length || page > 1) return res;
   } catch {}
-  const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&json=1&page_size=25&lc=cs&cc=cz&fields=${OFF_FIELDS}`).catch(() => null);
+  if (page > 1) return { items: [], more: false };
+  const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&json=1&page_size=40&lc=cs&cc=cz&fields=${OFF_FIELDS}`).catch(() => null);
   if (!r || !r.ok) throw new Error('Databáze potravin teď neodpovídá, zkus to za chvíli (nebo použij ✨ odhad).');
-  return ((await r.json()).products || []).map(offFood).filter(Boolean);
+  return { items: ((await r.json()).products || []).map(offFood).filter(Boolean), more: false };
 }
+const basicMatches = (q) => { const ws = nrm(q).split(/\s+/).filter(Boolean); return ws.length ? BASIC_FOODS.filter((f) => ws.every((w) => nrm(f.name).includes(w))).slice(0, 25) : []; };
 async function barcodeOff(code) {
   const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`);
   const d = await r.json();
@@ -289,12 +334,14 @@ export function viewDiary() {
   const ring = Math.min(1, tot.kcal / (t.kcal || 1));
   return `
   <div class="diary-people">${ppl.map((x) => `<button class="chip ${x.id === p.id ? 'on' : ''}" data-action="d-person" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
+  <div class="seg">${[['food', '🍽️ Jídlo'], ['train', '🏋️ Trénink']].map(([k, l]) => `<button class="${dv.mode === k ? 'on' : ''}" data-action="d-mode" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="diary-date">
     <button class="icon" data-action="d-day" data-v="-1">◀</button>
     <b>${esc(dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1))}</b>
     <button class="icon" data-action="d-day" data-v="1" ${dv.date >= today ? 'disabled' : ''}>▶</button>
   </div>
   ${syncErr === 'perm' ? '<p class="err">Deník se neukládá do cloudu – ve Firebase je potřeba aktualizovat pravidla (Nastavení appky to popisuje v nápovědě). Zatím se ukládá jen v tomto zařízení.</p>' : ''}
+  ${dv.mode === 'train' ? viewTraining(p, dv.date) : `
   <section class="diary-sum">
     <div class="ring" style="--p:${ring}"><div><b>${Math.round(Math.abs(left))}</b><span>${left >= 0 ? 'kcal zbývá' : 'kcal navíc'}</span></div></div>
     <div class="diary-bars">
@@ -324,11 +371,12 @@ export function viewDiary() {
   ${checklistHtml(p)}
   ${weightHtml(p)}
   ${weekHtml(p, t)}
-  <p class="muted small">Cíl: ${t.kcal} kcal, ${t.p} g bílkovin, ${t.c} g sacharidů, ${t.f} g tuků denně (z profilu v Nastavení). Hodnoty potravin z Open Food Facts nebo odhad – berte je orientačně.</p>`;
+  <p class="muted small">Cíl: ${t.kcal} kcal, ${t.p} g bílkovin, ${t.c} g sacharidů, ${t.f} g tuků denně (z profilu v Nastavení). Hodnoty potravin z Open Food Facts nebo odhad – berte je orientačně.</p>`}`;
 }
 
 export function viewDiaryModal() {
   const { esc, num, S } = ctx;
+  if (trainingModalOpen()) return viewTrainingModal(person());
   if (dv.suggest) {
     const g = dv.suggest; const meal = MEALS.find((m) => m.id === g.meal);
     return `<div class="overlay" data-action="d-close-bg"><div class="modal sheet" role="dialog"><div class="grabber"></div>
@@ -408,8 +456,10 @@ export function viewDiaryModal() {
     body = `<div class="inline"><input id="d-q" type="search" placeholder="Hledat potravinu (tvaroh, kuřecí prsa…)" value="${esc(a.q || '')}"><button class="btn" data-action="d-search">🔍</button></div>
       ${combos.length ? `<h4>⭐ Moje jídla</h4><ul class="entries pick">${combos.map((c) => `<li data-action="d-combo-add" data-id="${esc(c.id)}"><span class="en-name">${esc(c.name)} <span class="muted">${c.items.length} položek</span></span><span class="en-kcal">${Math.round(c.items.reduce((x, i) => x + i.kcal, 0))} kcal<button class="icon small combo-del" data-action="d-combo-del" data-id="${esc(c.id)}" title="Smazat">✕</button></span></li>`).join('')}</ul>` : ''}
       ${mine.length ? `<h4>${q ? 'Tvoje potraviny' : 'Nedávné'}</h4><ul class="entries pick">${mine.map((f) => `<li data-action="d-pick" data-src="mine" data-id="${esc(f.id)}"><span class="en-name">${esc(f.name)}${f.brand ? ` <span class="muted">${esc(f.brand)}</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>` : ''}
+      ${basicMatches(a.q).length ? `<h4>Základní potraviny</h4><ul class="entries pick">${basicMatches(a.q).map((f) => `<li data-action="d-pick" data-src="basic" data-id="${f.id}"><span class="en-name">${esc(f.name)}${f.unitG ? ` <span class="muted">1 ${esc(f.unitLabel)} ≈ ${f.unitG} g</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>` : ''}
+      ${!a.q ? '<p class="muted small">Tip: napiš surovinu (rohlík, kuřecí prsa), výrobek nebo obchod (lidl, kaufland, tesco… + slovo, třeba „lidl skyr“). Pak 🔍 prohledá i databázi výrobků.</p>' : ''}
       ${a.busy ? '<p class="muted"><span class="spin dark"></span> Hledám v databázi…</p>' : ''}
-      ${a.results ? (a.results.length ? `<h4>Open Food Facts</h4><ul class="entries pick">${a.results.map((f, i) => `<li data-action="d-pick" data-src="res" data-i="${i}"><span class="en-name">${esc(f.name)}${f.brand ? ` <span class="muted">${esc(f.brand)}</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>` : '<p class="muted">Nic nenalezeno – zkus jiný název, čárový kód nebo ✨ odhad.</p>') : ''}`;
+      ${a.results ? (a.results.length ? `<h4>Výrobky (Open Food Facts) · ${a.results.length}</h4><ul class="entries pick">${a.results.map((f, i) => `<li data-action="d-pick" data-src="res" data-i="${i}"><span class="en-name">${esc(f.name)}${f.brand ? ` <span class="muted">${esc(f.brand)}</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>${a.more ? `<button class="btn small wide" data-action="d-more" ${a.busy ? 'disabled' : ''}>Načíst další výrobky</button>` : ''}` : '<p class="muted">Nic nenalezeno – zkus jiný název, čárový kód, 📸 vyfocení tabulky nebo ✨ odhad.</p>') : ''}`;
   }
   return `<div class="overlay" data-action="d-close-bg"><div class="modal sheet" role="dialog"><div class="grabber"></div>
     <button class="close" data-action="d-close">✕</button>
@@ -431,7 +481,11 @@ const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; dv.suggest =
 
 export async function diaryAction(a, el) {
   const { render, toast } = ctx;
+  if (a === 'd-t-close' && trainingBack()) { render(); return true; }
+  if (a.startsWith('d-t-')) return trainingAction(a, el, person(), dv.date);
+  if (a === 'd-close-bg' && trainingModalOpen()) return true; // výběr/detail/návrh zavírá jen ✕
   switch (a) {
+    case 'd-mode': dv.mode = el.dataset.v; render(); return true;
     case 'd-person': dv.person = el.dataset.id; render(); return true;
     case 'd-day': dv.date = shiftDay(dv.date, +el.dataset.v); render(); return true;
     case 'd-add': dv.suggest = null; dv.edit = null; dv.add = { meal: el.dataset.meal, tab: 'search', q: '' }; render(); setTimeout(() => document.getElementById('d-q')?.focus(), 50); return true;
@@ -444,15 +498,22 @@ export async function diaryAction(a, el) {
       stopScan(); Object.assign(dv.add, { tab: el.dataset.v, msg: '' }); render();
       if (el.dataset.v === 'scan') startScan();
       return true;
-    case 'd-search': {
-      const q = document.getElementById('d-q').value.trim();
+    case 'd-search': case 'd-more': {
+      const more = a === 'd-more';
+      const q = more ? dv.add.q : document.getElementById('d-q').value.trim();
       dv.add.q = q; if (!q) return true;
-      dv.add.busy = true; dv.add.results = null; render();
-      try { dv.add.results = await searchOff(q); } catch (e) { dv.add.msg = e.message; dv.add.results = []; }
+      dv.add.page = more ? (dv.add.page || 1) + 1 : 1;
+      dv.add.busy = true; if (!more) dv.add.results = null; dv.add.msg = ''; render();
+      try {
+        const r = await searchOff(q, dv.add.page);
+        const seen = new Set((more ? dv.add.results || [] : []).map((f) => f.id));
+        dv.add.results = [...(more ? dv.add.results || [] : []), ...r.items.filter((f) => !seen.has(f.id))];
+        dv.add.more = r.more;
+      } catch (e) { dv.add.msg = e.message; dv.add.results = dv.add.results || []; }
       dv.add.busy = false; render(); return true;
     }
     case 'd-pick': {
-      const f = el.dataset.src === 'mine' ? (ctx.S().foods || []).find((x) => x.id === el.dataset.id) : dv.add.results[+el.dataset.i];
+      const f = el.dataset.src === 'mine' ? (ctx.S().foods || []).find((x) => x.id === el.dataset.id) : el.dataset.src === 'basic' ? BASIC_FOODS.find((x) => x.id === el.dataset.id) : dv.add.results[+el.dataset.i];
       Object.assign(dv.add, { pick: f, grams: f.unitG || 100, msg: '' }); render(); return true;
     }
     case 'd-back': dv.add.pick = null; render(); return true;
@@ -568,6 +629,7 @@ export async function diaryAction(a, el) {
   return false;
 }
 export function diaryInput(e) {
+  if (trainingInput(e)) return;
   if (e.target.id === 'd-grams' && dv.add?.pick) {
     dv.add.grams = +e.target.value || 0;
     const f = dv.add.pick; const k = dv.add.grams / 100;
@@ -575,13 +637,18 @@ export function diaryInput(e) {
     if (out) out.innerHTML = `<b>${Math.round(f.per100.kcal * k)} kcal</b> · B ${Math.round(f.per100.p * k)} g · S ${Math.round(f.per100.c * k)} g · T ${Math.round(f.per100.f * k)} g`;
   }
   if (!dv.add) return;
-  if (e.target.id === 'd-q') dv.add.q = e.target.value;
+  if (e.target.id === 'd-q') {
+    dv.add.q = e.target.value; dv.add.results = null; dv.add.more = false;
+    const pos = e.target.selectionStart; ctx.render();
+    const el = document.getElementById('d-q'); if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  }
   if (e.target.id === 'd-ai-text') dv.add.aiText = e.target.value;
   const m = e.target.id?.match(/^d-m-(name|kcal|p|c|f|unit)$/);
   if (m) { dv.add.manual = dv.add.manual || {}; dv.add.manual[m[1] === 'unit' ? 'unitG' : m[1]] = e.target.value; }
 }
 // Fotka nutriční tabulky → zmenšit (rychlejší odeslání) → Gemini přečte hodnoty → vyplní ruční formulář.
 export async function diaryChange(e) {
+  if (person() && trainingChange(e, person(), dv.date)) return true;
   if (e.target.dataset?.action === 'd-vit') { await diaryAction('d-vit', e.target); return true; }
   if (e.target.id === 'd-sug-meal' && dv.suggest) { dv.suggest.meal = e.target.value; ctx.render(); return true; }
   if (e.target.id === 'd-plate' && e.target.files?.[0] && dv.add) {
@@ -601,6 +668,6 @@ export async function diaryChange(e) {
   dv.add.busy = false; ctx.render();
   return true;
 }
-export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest);
+export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest || trainingModalOpen());
 export const diaryKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };
-export const closeDiaryModal = () => { closeAdd(); };
+export const closeDiaryModal = () => { closeAdd(); closeTrainingModal(); };

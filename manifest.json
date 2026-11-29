@@ -1,12 +1,12 @@
 {
-  "name": "Wok'n'Roll",
-  "short_name": "Wok'n'Roll",
-  "description": "FIT obědy na celý týden a nákupní seznam podle akcí",
+  "name": "Ve formě",
+  "short_name": "Ve formě",
+  "description": "Plán fit jídel, nákup podle akcí, deník jídla a tréninku",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#171412",
-  "theme_color": "#e8552d",
+  "theme_color": "#f2613f",
   "lang": "cs",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

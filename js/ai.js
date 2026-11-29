@@ -257,6 +257,33 @@ Vrať POUZE JSON pole 3 objektů: [{"title":"krátký název","desc":"1 věta co
   return arr.map((o) => ({ title: String(o.title || 'Návrh'), desc: String(o.desc || ''), items: cleanItems(o.items) }));
 }
 
+// ---------- Gemini: návrh tréninku ----------
+export async function suggestWorkout({ settings, person, parts, place, minutes, allowed, recent, pregnant }) {
+  const list = allowed.map((e) => `${e.key} = ${e.name} (${e.eq}${e.preg === 'pozor' ? ', v těhotenství opatrně' : ''}${e.cardio ? ', kardio' : ''})`).join('\n');
+  const r = await callGemini(settings, `Jsi zkušený trenér. Navrhni trénink na ${minutes} minut: ${parts.join(', ')}. Místo: ${place === 'doma' ? 'doma, jen s vlastní vahou / jednoručkami' : 'posilovna'}.
+Cvičenec: ${person.sex === 'f' ? 'žena' : 'muž'}, ${person.age} let, ${person.weight} kg, cíl: ${person.goal === 'lose' ? 'hubnutí a udržení svalů' : person.goal === 'gain' ? 'nabírání svalů' : 'kondice'}.
+${pregnant ? `TĚHOTNÁ: jen bezpečné cviky, střední intenzita (zvládne mluvit), žádné zadržování dechu, žádné cviky vleže na zádech od 2. trimestru, žádné cviky na přímé svaly břicha, lehčí váhy, víc opakování. Připomeň pitný režim a konzultaci s lékařem.` : ''}
+Poslední dny cvičil/a: ${recent.join(' | ') || 'nic'} – nezatěžuj znovu stejné svaly, pokud cvičil/a včera.
+Vyber POUZE z tohoto seznamu (použij přesně klíč před „=“):
+${list}
+Rozcvičku zmiň v poznámce. 4–7 cviků podle času, od vícekloubových po izolované.
+Vrať POUZE JSON: {"note":"1–2 věty (rozcvička, tip)","items":[{"key":"klíč","sets":číslo,"reps":"8–10","min":číslo pouze u kardia,"tip":"krátká rada k technice"}]}`, 0.7);
+  const keys = new Set(allowed.map((e) => e.key));
+  const items = (r.items || []).filter((x) => keys.has(x.key));
+  if (!items.length) throw new Error('Návrh se nepovedl, zkus to znovu.');
+  return { note: String(r.note || ''), items };
+}
+
+// ---------- Gemini: překlad postupu cviku ----------
+export async function translateSteps({ settings, steps }) {
+  const r = await callGemini(settings, `Přelož tento postup cviku do přirozené češtiny (tykej, stručně, odborné názvy svalů česky). Zachovej počet kroků.
+${JSON.stringify(steps)}
+Vrať POUZE JSON pole řetězců.`, 0.2);
+  const arr = Array.isArray(r) ? r : r.steps || [];
+  if (!arr.length) throw new Error('Překlad se nepovedl.');
+  return arr.map(String);
+}
+
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------
 export async function adaptRecipe({ settings: rawSettings, recipe, instruction }) {
   const settings = base(rawSettings);

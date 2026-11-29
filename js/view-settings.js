@@ -52,7 +52,7 @@ export function viewSettings() {
           ${li('Chutná vám', t.liked)}${li('Oblíbené suroviny', t.likedIngredients)}${li('Nechutná / skryté', t.disliked)}${li('Často nahrazujete', t.replaced)}`;
       })()}
     </fieldset>
-    <p class="version-line">Wok'n'Roll · <b>verze ${VERSION.n}</b> · ${new Date(VERSION.date.replace(' ', 'T')).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+    <p class="version-line">Ve formě · <b>verze ${VERSION.n}</b> · ${new Date(VERSION.date.replace(' ', 'T')).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
       <button type="button" class="btn ghost small" data-action="check-update">🔄 Zkontrolovat aktualizaci</button></p>
     <div class="row"><button class="btn primary" type="submit">Uložit</button>
     <button class="btn ghost" type="button" data-action="unhide">Obnovit skryté recepty (${S().hidden.length})</button></div>

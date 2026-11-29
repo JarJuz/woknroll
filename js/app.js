@@ -1,6 +1,6 @@
-// Wok'n'Roll – vstupní bod: vykreslení, obsluha tlačítek a událostí, synchronizace, aktualizace.
+// Ve formě – vstupní bod: vykreslení, obsluha tlačítek a událostí, synchronizace, aktualizace.
 import { update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal, suggestWorkout, translateSteps } from './ai.js';
 import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { VERSION } from './version.js';
 import { lunchKcal, pregWeekNow } from './nutrition.js';
@@ -85,7 +85,7 @@ document.addEventListener('click', async (e) => {
     case 'check-update': {
       toast('Kontroluji…');
       try {
-        const txt = await (await fetch('js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', { cache: 'no-store' })).text();
+        const txt = await (await fetch('js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', 'js/training.js', 'js/exercises.js', 'js/foods-basic.js', { cache: 'no-store' })).text();
         const n = +(txt.match(/n:\s*(\d+)/) || [])[1];
         if (n > VERSION.n) { toast(`Načítám verzi ${n}…`); await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); location.reload(); }
         else toast(`✓ Máte nejnovější verzi ${VERSION.n}`);
@@ -241,7 +241,7 @@ function addCustom() {
 }
 document.addEventListener('change', (e) => {
   const el = e.target;
-  if (el.id === 'd-photo') { diaryChange(e); return; }
+  if (el.closest?.('#modal-root, #main') && (el.id?.startsWith('d-') || el.id?.startsWith('t-') || el.dataset?.t || el.dataset?.action === 'd-vit')) { diaryChange(e); return; }
   if (el.id === 'double-toggle') { view.double = el.checked; return; }
   if (/^(psex|ppreg)-/.test(el.name || '')) { document.querySelector('#settings [type=submit]')?.click(); return; }
   if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
@@ -382,7 +382,9 @@ initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRec
   readLabel: (imageB64) => readNutritionLabel({ settings: S().settings, imageB64 }),
   photoEstimate: (imageB64, note) => estimateFromPhoto({ settings: S().settings, imageB64, note }),
   suggest: (o) => suggestNextMeal({ settings: S().settings, ...o }),
-  isDictating: (t) => isDictating(t) });
+  isDictating: (t) => isDictating(t),
+  suggestWorkout: (o) => suggestWorkout({ settings: S().settings, ...o }),
+  translate: (steps) => translateSteps({ settings: S().settings, steps }) });
 
 document.getElementById('ver').textContent = `v${VERSION.n}`;
 setRender(render);
