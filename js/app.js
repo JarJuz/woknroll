@@ -284,8 +284,13 @@ function viewRecipes() {
   <section class="gen own ${view.own.open ? 'open' : ''}">
     <button class="gen-toggle" data-action="own-toggle"><span>📝 Přidat vlastní recept</span><span class="muted">vlož text, Gemini ho zpracuje</span></button>
     ${view.own.open ? `<div class="own-form">
-      <textarea id="own-text" rows="7" placeholder="Sem vlož recept – zkopírovaný text z webu, z poznámek nebo ho napiš vlastními slovy (suroviny + postup).">${esc(view.own.text)}</textarea>
-      <button class="btn primary" data-action="own-parse" ${view.own.busy ? 'disabled' : ''}>${view.own.busy ? '<span class="spin"></span> Zpracovávám…' : 'Uložit recept'}</button>
+      <textarea id="own-text" rows="7" placeholder="Vlož nebo nadiktuj recept – suroviny a postup, klidně vlastními slovy. Např.: „Kuře na paprice, na dvě porce půl kila kuřecích prsou, jedna cibule…“">${esc(view.own.text)}</textarea>
+      <div class="own-buttons">
+        <button class="btn ${dictation.on ? 'rec' : ''}" data-action="dictate" ${view.own.busy ? 'disabled' : ''}>${dictation.on ? '⏹ Zastavit diktování' : '🎤 Diktovat'}</button>
+        <button class="btn primary" data-action="own-parse" ${view.own.busy || dictation.on ? 'disabled' : ''}>${view.own.busy ? '<span class="spin"></span> Zpracovávám…' : 'Uložit recept'}</button>
+      </div>
+      ${dictation.on ? '<p class="muted small">🔴 Poslouchám… mluvte normálně, text se průběžně zapisuje. Interpunkci řešit nemusíte.</p>' : ''}
+      ${dictation.hint ? `<p class="muted small">${dictation.hint}</p>` : ''}
       ${view.own.err ? `<p class="err">${esc(view.own.err)}</p>` : ''}
     </div>` : ''}
   </section>
@@ -673,9 +678,11 @@ document.addEventListener('click', async (e) => {
     }
     case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); updateTimers(); break;
     case 'add-custom': addCustom(); break;
-    case 'own-toggle': view.own.open = !view.own.open; render(); break;
+    case 'own-toggle': view.own.open = !view.own.open; if (!view.own.open) stopDictation(); render(); break;
+    case 'dictate': dictation.on ? stopDictation() : startDictation(); break;
     case 'own-parse': {
       const o = view.own;
+      stopDictation();
       o.text = document.getElementById('own-text').value.trim();
       if (o.text.length < 20) { o.err = 'Vlož prosím celý recept (suroviny a postup).'; render(); break; }
       o.busy = true; o.err = ''; render();
@@ -773,6 +780,58 @@ async function doAdapt(r, instruction) {
   } catch (e) { view.adapt.err = e.message; }
   view.adapt.busy = false; render();
 }
+// ---------- diktování (Web Speech API; v Safari přes systémové rozpoznávání řeči) ----------
+const dictation = { on: false, rec: null, base: '', hint: '' };
+function startDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ta = document.getElementById('own-text');
+  if (!SR) {
+    dictation.hint = '🎤 Tento prohlížeč diktování neumí. Klepněte do pole a použijte mikrofon na klávesnici (na iPhonu vpravo dole vedle mezerníku).';
+    render(); document.getElementById('own-text')?.focus(); return;
+  }
+  const rec = new SR();
+  rec.lang = 'cs-CZ';
+  rec.continuous = true;
+  rec.interimResults = true;
+  dictation.base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+  rec.onresult = (e) => {
+    let finalText = '', interim = '';
+    for (let i = 0; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalText += t + ' '; else interim += t;
+    }
+    const el = document.getElementById('own-text');
+    if (el) { el.value = dictation.base + finalText + interim; view.own.text = dictation.base + finalText; el.scrollTop = el.scrollHeight; }
+  };
+  rec.onerror = (e) => {
+    dictation.hint = e.error === 'not-allowed' || e.error === 'service-not-allowed'
+      ? '🎤 Appka nemá přístup k mikrofonu. Povolte ho v nastavení prohlížeče, nebo použijte mikrofon na klávesnici.'
+      : e.error === 'no-speech' ? '' : `🎤 Diktování se přerušilo (${e.error}). Zkuste znovu, nebo použijte mikrofon na klávesnici.`;
+  };
+  rec.onend = () => {
+    // Safari občas samo skončí po pauze – pokud jsme nezastavili, pokračujeme
+    if (dictation.on && dictation.rec === rec) {
+      const el = document.getElementById('own-text');
+      dictation.base = el ? el.value.replace(/\s*$/, ' ') : dictation.base;
+      try { rec.start(); return; } catch {}
+    }
+    dictation.on = false; dictation.rec = null; render();
+  };
+  try { rec.start(); } catch (e) { dictation.hint = `🎤 Diktování nejde spustit: ${e.message}`; render(); return; }
+  Object.assign(dictation, { on: true, rec, hint: '' });
+  view.own.text = ta.value;
+  render();
+}
+function stopDictation() {
+  if (!dictation.on) return;
+  const el = document.getElementById('own-text');
+  if (el) view.own.text = el.value;
+  const r = dictation.rec;
+  dictation.on = false; dictation.rec = null;
+  try { r?.stop(); } catch {}
+  render();
+}
+
 function addCustom() {
   const inp = document.getElementById('custom-name');
   const name = inp?.value.trim();
@@ -791,6 +850,7 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.matches?.('textarea.autosize')) autosize(e.target);
+  if (e.target.id === 'own-text') view.own.text = e.target.value;
   if (e.target.id === 'search') { view.q = e.target.value; renderGrid(); }
   if (e.target.id === 'tips-search') {
     view.tipsQ = e.target.value;

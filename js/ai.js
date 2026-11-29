@@ -14,7 +14,8 @@ const RECIPE_SCHEMA = `{"name":"","cuisine":"","emoji":"jedno emoji","protein":"
 "ingredients":[{"catalogId":"id nebo null","name":"","amount":číslo,"unit":"g|ml|ks","category":"jedna z kategorií"}],
 "steps":["krok 1","krok 2"]}`;
 
-const unitRules = (portions) => `- Vše česky. Množství ingrediencí pro ${portions} porce v gramech (g), mililitrech (ml) nebo kusech (ks). Koření v kusech = lžičky.
+const unitRules = (portions) => `- V postupu piš čísla číslicemi a s jednotkami (200 °C, 15 minut, 2 lžíce), aby šel spustit časovač.
+- Vše česky. Množství ingrediencí pro ${portions} porce v gramech (g), mililitrech (ml) nebo kusech (ks). Koření v kusech = lžičky.
 - Pokud ingredience odpovídá položce z katalogu, vyplň catalogId (a použij jeho jednotku), jinak catalogId = null.`;
 
 // Zkoušíme modely postupně: přetížený (503), zrušený (404) nebo vyčerpaný (429) přeskočíme.
@@ -129,7 +130,8 @@ Vrať POUZE JSON pole objektů:
 
 // ---------- Gemini: vlastní recept z vloženého textu ----------
 export async function parseRecipe({ settings, text }) {
-  const prompt = `Převeď tento recept (text zkopírovaný z webu, poznámek apod.) do strukturované podoby.
+  const prompt = `Převeď tento recept do strukturované podoby. Text může být zkopírovaný z webu, z poznámek, nebo NADIKTOVANÝ hlasem –
+pak bývá bez interpunkce, s čísly slovy („dvě stě gramů“, „půl kila“, „lžička“) a s chybami rozpoznávání řeči. Domysli správný význam.
 - Zachovej jídlo i postup, jen ho přehledně rozděl do kroků. Nic si nevymýšlej navíc.
 - Přepočítej množství na ${settings.portions} porce. Chybějící údaje (čas, makra na porci, kuchyni, emoji) rozumně odhadni.
 ${unitRules(settings.portions)}
