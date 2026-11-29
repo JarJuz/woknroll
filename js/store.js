@@ -36,6 +36,7 @@ const empty = () => ({
   leftover: [false, false, false, false, false, false, false], // den = zbytky z předchozího dne
   cooked: {},         // id receptu -> kolikrát jsme ho opravdu uvařili (tlačítko Hotovo v režimu vaření)
   replaced: {},       // název suroviny -> kolikrát jsme ji v receptu nahrazovali (⇄)
+  foods: [],          // nedávné / vlastní potraviny do deníku (hodnoty na 100 g)
   history: [],        // [{d: datum, id}] – uvařená jídla (pro měsíční přehled)
   spend: {},          // 'RRRR-MM' -> {spent, saved} – odškrtnuté (koupené) položky nákupu
 });

@@ -1,7 +1,8 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition } from './ai.js';
+import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { TIPS, HOW } from './tips.js';
 import { ACTIVITY, GOALS, LUNCH_SHARE, dailyKcal, lunchKcal, personFactor, recipeFactor, pregWeekNow, trimester, anyPregnant, pregnancyWarnings } from './nutrition.js';
 
@@ -695,13 +696,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------- render ----------
 function render() {
   const main = document.getElementById('main');
-  const views = { recipes: viewRecipes, week: viewWeek, shop: viewShop, tips: viewTips, settings: viewSettings };
+  const views = { recipes: viewRecipes, week: viewWeek, shop: viewShop, diary: viewDiary, tips: viewTips, settings: viewSettings };
   main.innerHTML = views[view.tab]();
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === view.tab && b.closest('nav')));
   const planned = S().plan.filter(Boolean).length;
   document.querySelectorAll('.badge-week').forEach((b) => (b.textContent = planned ? planned : ''));
-  document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : '';
-  document.body.classList.toggle('noscroll', !!(view.modal || view.cook));
+  document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : diaryModalOpen() ? viewDiaryModal() : '';
+  document.body.classList.toggle('noscroll', !!(view.modal || view.cook || diaryModalOpen()));
   updateTimers();
   document.querySelectorAll('textarea.autosize').forEach(autosize);
 }
@@ -720,7 +721,9 @@ document.addEventListener('click', async (e) => {
   const a = el.dataset.action, id = el.dataset.id, day = +el.dataset.day;
   if (a === 'close-bg' && e.target !== el) return;
   if (a === 'check' || a === 'shop') return; // řeší change
+  if (a === 'd-close-bg' && e.target !== el) return;
   e.stopPropagation();
+  if (a.startsWith('d-')) { await diaryAction(a, el); return; }
   switch (a) {
     case 'signin': syncApi?.signIn(); break;
     case 'signout': if (confirm('Odhlásit? Data zůstanou v tomto zařízení i v cloudu.')) syncApi?.signOut(); break;
@@ -979,6 +982,7 @@ document.addEventListener('input', (e) => {
   if (e.target.matches?.('textarea.autosize')) autosize(e.target);
   if (e.target.id === 'own-text') view.own.text = e.target.value;
   if (e.target.id === 'web-url') view.own.url = e.target.value;
+  diaryInput(e);
   if (e.target.id === 'web-q') view.own.q = e.target.value;
   if (e.target.id === 'search') { view.q = e.target.value; renderGrid(); }
   if (e.target.id === 'tips-search') {
@@ -1034,7 +1038,7 @@ document.addEventListener('touchend', () => {
   m.style.transition = 'transform .2s ease';
   if (swipe.dy > 110) {
     m.style.transform = 'translateY(100%)';
-    setTimeout(() => { view.modal = null; render(); }, 180);
+    setTimeout(() => { if (diaryModalOpen()) closeDiaryModal(); view.modal = null; render(); }, 180);
   } else {
     m.style.transform = '';
     m.parentElement.style.background = '';
@@ -1042,12 +1046,14 @@ document.addEventListener('touchend', () => {
 });
 
 document.addEventListener('keydown', (e) => {
+  if (diaryKeydown(e)) return;
   if (e.key === 'Enter' && e.target.id === 'custom-name') { e.preventDefault(); addCustom(); }
   if (e.key === 'Enter' && e.target.id === 'web-q') { e.preventDefault(); document.querySelector('[data-action=web-search]')?.click(); }
   if (e.key === 'Enter' && e.target.id === 'web-url') { e.preventDefault(); document.querySelector('[data-action=web-import]')?.click(); }
   if (e.key === 'Enter' && e.target.id === 'adapt-text') { e.preventDefault(); document.querySelector('[data-action=adapt]')?.click(); }
   if (e.key === 'Escape' && view.cook) { view.cook = null; setWakeLock(false); render(); }
   else if (e.key === 'Escape' && view.modal) { view.modal = null; render(); }
+  else if (e.key === 'Escape' && diaryModalOpen()) { closeDiaryModal(); render(); }
 });
 
 // ---------- synchronizace (Firebase) ----------
@@ -1063,13 +1069,13 @@ function renderSync(st) {
     ${st.status === 'error' ? `<span class="sync-err">${esc(st.msg)}</span>` : ''}`;
 }
 renderSync(null);
-import('./sync.js').then((m) => { syncApi = m; m.initSync(renderSync); })
+import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) => { renderSync(st); if (st.status === 'ok' && view.tab === 'diary') render(); }); })
   .catch((e) => { console.warn('Synchronizace nedostupná', e); document.getElementById('sync').innerHTML = '<span class="sync-err" title="Bez připojení – data se ukládají jen v tomto zařízení">offline</span>'; });
 
 // ---------- automatická aktualizace ----------
 // GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
 // novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
-const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/diary.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {
@@ -1086,6 +1092,9 @@ async function checkUpdate() {
 checkUpdate();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker', e));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+
+initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRecipe, rerenderIf: (tab) => { if (view.tab === tab) render(); },
+  estimate: (text) => estimateNutrition({ settings: S().settings, text }) });
 
 render();
 window.addEventListener('resize', () => document.querySelectorAll('textarea.autosize').forEach(autosize));

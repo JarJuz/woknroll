@@ -73,5 +73,13 @@ export async function signIn() {
 }
 export const signOut = () => fbSignOut(auth);
 
+// ---------- deník jídla: jeden dokument na měsíc (households/domov/diary/RRRR-MM) ----------
+const diaryRef = (ym) => doc(db, ...HOUSEHOLD_DOC.split('/'), 'diary', ym);
+export function watchDiary(ym, cb) {
+  return onSnapshot(diaryRef(ym), (snap) => { if (!snap.metadata.hasPendingWrites) cb(snap.exists() ? snap.data() : {}); },
+    (e) => cb({}, e.code === 'permission-denied' ? 'perm' : e.message));
+}
+export const saveDiary = (ym, key, entries) => setDoc(diaryRef(ym), { [key]: entries }, { merge: true });
+
 window.addEventListener('online', () => { if (sync.user) set(sync.status === 'offline' ? 'ok' : sync.status); });
 window.addEventListener('offline', () => { if (sync.user) set('offline'); });

@@ -200,6 +200,17 @@ ${RECIPE_SCHEMA}`;
   return out;
 }
 
+// ---------- Gemini: odhad výživových hodnot snědeného jídla (deník) ----------
+export async function estimateNutrition({ settings, text }) {
+  const prompt = `Odhadni výživové hodnoty jídla, které člověk snědl: „${text}“.
+- Rozděl to na jednotlivé položky. U každé odhadni běžné české množství v gramech (pokud není uvedeno) a kalorie, bílkoviny, sacharidy a tuky pro TO množství.
+- Používej typické hodnoty českých potravin (rohlík 43 g ≈ 130 kcal apod.). Názvy česky.
+Vrať POUZE JSON pole: [{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]`;
+  let r = await callGemini(settings, prompt, 0.2);
+  if (!Array.isArray(r)) r = r.items || [r];
+  return r.filter((x) => x && x.name).map((x) => ({ name: String(x.name), grams: +x.grams || 0, kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0 }));
+}
+
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------
 export async function adaptRecipe({ settings: rawSettings, recipe, instruction }) {
   const settings = base(rawSettings);
