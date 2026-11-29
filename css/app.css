@@ -413,3 +413,5 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-heigh
 input, select, textarea { font-size: 16px !important; }
 .brand .ver { font-size: .7rem; font-weight: 600; color: var(--muted); background: var(--surface-2); padding: 1px 6px; border-radius: 6px; display: inline-block !important; }
 .version-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); margin: 4px 0; }
+.photo-btn { width: 100%; justify-content: center; margin-bottom: 4px; cursor: pointer; }
+.photo-btn.disabled { opacity: .7; pointer-events: none; }

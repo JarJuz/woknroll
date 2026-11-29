@@ -1,8 +1,8 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition } from './ai.js';
-import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel } from './ai.js';
+import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { TIPS, HOW } from './tips.js';
 import { VERSION } from './version.js';
 import { ACTIVITY, GOALS, LUNCH_SHARE, dailyKcal, lunchKcal, personFactor, recipeFactor, pregWeekNow, trimester, anyPregnant, pregnancyWarnings } from './nutrition.js';
@@ -976,6 +976,7 @@ function addCustom() {
 }
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'd-photo') { diaryChange(e); return; }
   if (el.id === 'double-toggle') { view.double = el.checked; return; }
   if (/^(psex|ppreg)-/.test(el.name || '')) { document.querySelector('#settings [type=submit]')?.click(); return; }
   if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
@@ -1112,7 +1113,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRecipe, rerenderIf: (tab) => { if (view.tab === tab) render(); },
-  estimate: (text) => estimateNutrition({ settings: S().settings, text }) });
+  estimate: (text) => estimateNutrition({ settings: S().settings, text }),
+  readLabel: (imageB64) => readNutritionLabel({ settings: S().settings, imageB64 }) });
 
 document.getElementById('ver').textContent = `v${VERSION.n}`;
 render();

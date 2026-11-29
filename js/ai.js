@@ -40,7 +40,7 @@ async function callGemini(settings, prompt, temperature = 1.0, tools = null) {
         signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents: [{ role: 'user', parts: Array.isArray(prompt) ? prompt : [{ text: prompt }] }],
           // s nástroji (čtení webu) Gemini neumí vynutit JSON, proto ho pak vytáhneme z textu
           generationConfig: tools ? { temperature } : { responseMimeType: 'application/json', temperature },
           ...(tools ? { tools } : {}),
@@ -209,6 +209,19 @@ Vrať POUZE JSON pole: [{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c
   let r = await callGemini(settings, prompt, 0.2);
   if (!Array.isArray(r)) r = r.items || [r];
   return r.filter((x) => x && x.name).map((x) => ({ name: String(x.name), grams: +x.grams || 0, kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0 }));
+}
+
+// ---------- Gemini: přečtení nutriční tabulky z fotky obalu ----------
+export async function readNutritionLabel({ settings, imageB64, mime = 'image/jpeg' }) {
+  const r = await callGemini(settings, [
+    { inline_data: { mime_type: mime, data: imageB64 } },
+    { text: `Na fotce je obal potraviny. Přečti název výrobku, značku a výživové hodnoty NA 100 g (nebo 100 ml).
+Pokud je tabulka jen na porci, přepočítej na 100 g. Pokud něco nejde přečíst, dej null. Hmotnost balení v gramech, pokud je vidět.
+Vrať POUZE JSON {"name":"","brand":"","kcal":číslo,"p":číslo,"c":číslo,"f":číslo,"packageG":číslo|null,"readable":true|false}` },
+  ], 0);
+  const o = Array.isArray(r) ? r[0] : r;
+  if (!o || o.readable === false || !(+o.kcal > 0)) throw new Error('Z fotky se nepodařilo přečíst hodnoty – vyfoť tabulku zblízka a ostře, nebo je opiš ručně.');
+  return { name: String(o.name || ''), brand: String(o.brand || ''), kcal: +o.kcal || 0, p: +o.p || 0, c: +o.c || 0, f: +o.f || 0, packageG: +o.packageG || null };
 }
 
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------

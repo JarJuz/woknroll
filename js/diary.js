@@ -114,7 +114,7 @@ async function startScan() {
       const own = (ctx.S().foods || []).find((f) => f.barcode === code);
       const food = own || await barcodeOff(code);
       if (food) { dv.add.pick = food; dv.add.grams = food.unitG || 100; dv.add.msg = ''; }
-      else { dv.add.tab = 'manual'; dv.add.manual = { name: '', barcode: code }; dv.add.msg = `Produkt s kódem ${code} v databázi není – zadej hodnoty z obalu (na 100 g), příště už ho appka bude znát.`; }
+      else { dv.add.tab = 'manual'; dv.add.manual = { name: '', barcode: code }; dv.add.msg = `Výrobek s kódem ${code} v databázi není. Vyfoť nutriční tabulku na obalu (nebo ji opiš) – příště už ho appka bude znát.`; }
     } catch (e) { dv.add.msg = e.message; }
     dv.add.busy = false; ctx.render();
   };
@@ -242,7 +242,11 @@ export function viewDiaryModal() {
         <button class="btn primary big" data-action="d-ai-save">Přidat vše do: ${meal.label}</button>` : ''}`;
   } else if (a.tab === 'manual') {
     const m = a.manual || {};
-    body = `<label class="fld">Název<input id="d-m-name" value="${esc(m.name || '')}"></label>
+    body = `${m.barcode ? `<p class="muted small">Čárový kód ${esc(m.barcode)} – po uložení ho appka bude znát.</p>` : ''}
+      <label class="btn photo-btn ${a.busy ? 'disabled' : ''}">${a.busy ? '<span class="spin dark"></span> Čtu tabulku…' : '📸 Vyfotit nutriční tabulku na obalu'}
+        <input type="file" id="d-photo" accept="image/*" capture="environment" hidden ${a.busy ? 'disabled' : ''}></label>
+      <p class="muted small">Gemini z fotky přečte název a hodnoty na 100 g. Zkontroluj je a případně oprav.</p>
+      <label class="fld">Název<input id="d-m-name" value="${esc(m.name || '')}"></label>
       <p class="muted small">Hodnoty na 100 g (z obalu):</p>
       <div class="pc-grid">${[['kcal', 'kcal'], ['p', 'Bílkoviny'], ['c', 'Sacharidy'], ['f', 'Tuky']].map(([k, l]) => `<label class="fld">${l}<input id="d-m-${k}" type="number" inputmode="decimal" value="${esc(m[k] ?? '')}"></label>`).join('')}</div>
       <label class="fld">Gramů v 1 kusu/porci (nepovinné)<input id="d-m-unit" type="number" inputmode="decimal" value="${esc(m.unitG ?? '')}"></label>
@@ -311,7 +315,7 @@ export async function diaryAction(a, el) {
       const v = (k) => +String(document.getElementById(`d-m-${k}`).value).replace(',', '.') || 0;
       const name = document.getElementById('d-m-name').value.trim();
       if (!name || !v('kcal')) { dv.add.msg = 'Vyplň aspoň název a kcal na 100 g.'; render(); return true; }
-      const food = { id: 'own-' + (dv.add.manual?.barcode || newEntryId()), barcode: dv.add.manual?.barcode, src: 'own', name, brand: '', per100: { kcal: v('kcal'), p: v('p'), c: v('c'), f: v('f') }, unitG: v('unit') || null, unitLabel: v('unit') ? 'kus' : null };
+      const food = { id: 'own-' + (dv.add.manual?.barcode || newEntryId()), barcode: dv.add.manual?.barcode, src: 'own', name, brand: dv.add.manual?.brand || '', per100: { kcal: v('kcal'), p: v('p'), c: v('c'), f: v('f') }, unitG: v('unit') || null, unitLabel: v('unit') ? 'kus' : null };
       rememberFood(food);
       Object.assign(dv.add, { pick: food, grams: food.unitG || 100, msg: '' }); render(); return true;
     }
@@ -359,6 +363,24 @@ export function diaryInput(e) {
   if (e.target.id === 'd-ai-text') dv.add.aiText = e.target.value;
   const m = e.target.id?.match(/^d-m-(name|kcal|p|c|f|unit)$/);
   if (m) { dv.add.manual = dv.add.manual || {}; dv.add.manual[m[1] === 'unit' ? 'unitG' : m[1]] = e.target.value; }
+}
+// Fotka nutriční tabulky → zmenšit (rychlejší odeslání) → Gemini přečte hodnoty → vyplní ruční formulář.
+export async function diaryChange(e) {
+  if (e.target.id !== 'd-photo' || !e.target.files?.[0] || !dv.add) return false;
+  const file = e.target.files[0];
+  dv.add.busy = true; dv.add.msg = ''; ctx.render();
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const b64 = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+    const r = await ctx.readLabel(b64);
+    dv.add.manual = { ...(dv.add.manual || {}), name: r.name, brand: r.brand, kcal: r.kcal, p: r.p, c: r.c, f: r.f, unitG: dv.add.manual?.unitG || '' };
+    dv.add.msg = `✓ Přečteno z fotky${r.packageG ? ` (balení ${r.packageG} g)` : ''} – zkontroluj hodnoty a pokračuj.`;
+  } catch (err) { dv.add.msg = err.message; }
+  dv.add.busy = false; ctx.render();
+  return true;
 }
 export const diaryModalOpen = () => !!(dv.add || dv.edit);
 export const diaryKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };
