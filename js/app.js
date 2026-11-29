@@ -1,7 +1,7 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal } from './ai.js';
 import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { TIPS, HOW } from './tips.js';
 import { VERSION } from './version.js';
@@ -301,11 +301,11 @@ function viewRecipes() {
       <div class="or"><span>nebo vlastní recept</span></div>
       <textarea id="own-text" rows="7" placeholder="Vlož nebo nadiktuj recept – suroviny a postup, klidně vlastními slovy. Např.: „Kuře na paprice, na dvě porce půl kila kuřecích prsou, jedna cibule…“">${esc(view.own.text)}</textarea>
       <div class="own-buttons">
-        <button class="btn ${dictation.on ? 'rec' : ''}" data-action="dictate" ${view.own.busy ? 'disabled' : ''}>${dictation.on ? '⏹ Zastavit diktování' : '🎤 Diktovat'}</button>
-        <button class="btn primary" data-action="own-parse" ${view.own.busy || dictation.on ? 'disabled' : ''}>${view.own.busy ? '<span class="spin"></span> Zpracovávám…' : 'Uložit recept'}</button>
+        <button class="btn ${isDictating('own-text') ? 'rec' : ''}" data-action="dictate" data-target="own-text" ${view.own.busy ? 'disabled' : ''}>${isDictating('own-text') ? '⏹ Zastavit diktování' : '🎤 Diktovat'}</button>
+        <button class="btn primary" data-action="own-parse" ${view.own.busy || isDictating('own-text') ? 'disabled' : ''}>${view.own.busy ? '<span class="spin"></span> Zpracovávám…' : 'Uložit recept'}</button>
       </div>
-      ${dictation.on ? '<p class="muted small">🔴 Poslouchám… mluvte normálně, text se průběžně zapisuje. Interpunkci řešit nemusíte.</p>' : ''}
-      ${dictation.hint ? `<p class="muted small">${dictation.hint}</p>` : ''}
+      ${isDictating('own-text') ? '<p class="muted small">🔴 Poslouchám… mluvte normálně, text se průběžně zapisuje. Interpunkci řešit nemusíte.</p>' : ''}
+      ${dictation.hint && dictation.target === 'own-text' ? `<p class="muted small">${dictation.hint}</p>` : ''}
       ${view.own.err ? `<p class="err">${esc(view.own.err)}</p>` : ''}
     </div>` : ''}
   </section>
@@ -803,7 +803,7 @@ document.addEventListener('click', async (e) => {
       o.webBusy = false; render();
       break;
     }
-    case 'dictate': dictation.on ? stopDictation() : startDictation(); break;
+    case 'dictate': { const t = el.dataset.target || 'own-text'; isDictating(t) ? stopDictation() : startDictation(t); break; }
     case 'own-parse': {
       const o = view.own;
       stopDictation();
@@ -915,27 +915,37 @@ async function doAdapt(r, instruction) {
   view.adapt.busy = false; render();
 }
 // ---------- diktování (Web Speech API; v Safari přes systémové rozpoznávání řeči) ----------
-const dictation = { on: false, rec: null, base: '', hint: '' };
-function startDictation() {
+// Diktování do libovolného textového pole (vlastní recept, deník). Text se zapisuje do pole s id `target`
+// a vyvolá se událost input, takže si ho uloží stav appky.
+const dictation = { on: false, rec: null, base: '', hint: '', target: 'own-text' };
+export const isDictating = (target) => dictation.on && dictation.target === target;
+function startDictation(target = 'own-text') {
+  if (dictation.on) stopDictation();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const ta = document.getElementById('own-text');
+  const ta = document.getElementById(target);
+  dictation.target = target;
   if (!SR) {
     dictation.hint = '🎤 Tento prohlížeč diktování neumí. Klepněte do pole a použijte mikrofon na klávesnici (na iPhonu vpravo dole vedle mezerníku).';
-    render(); document.getElementById('own-text')?.focus(); return;
+    render(); document.getElementById(target)?.focus(); return;
   }
   const rec = new SR();
   rec.lang = 'cs-CZ';
   rec.continuous = true;
   rec.interimResults = true;
-  dictation.base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+  dictation.base = ta?.value ? ta.value.replace(/\s*$/, ' ') : '';
+  const write = (text) => {
+    const el = document.getElementById(dictation.target);
+    if (!el) return;
+    el.value = text; el.scrollTop = el.scrollHeight;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   rec.onresult = (e) => {
     let finalText = '', interim = '';
     for (let i = 0; i < e.results.length; i++) {
       const t = e.results[i][0].transcript;
       if (e.results[i].isFinal) finalText += t + ' '; else interim += t;
     }
-    const el = document.getElementById('own-text');
-    if (el) { el.value = dictation.base + finalText + interim; view.own.text = dictation.base + finalText; el.scrollTop = el.scrollHeight; }
+    write(dictation.base + finalText + interim);
   };
   rec.onerror = (e) => {
     dictation.hint = e.error === 'not-allowed' || e.error === 'service-not-allowed'
@@ -945,7 +955,7 @@ function startDictation() {
   rec.onend = () => {
     // Safari občas samo skončí po pauze – pokud jsme nezastavili, pokračujeme
     if (dictation.on && dictation.rec === rec) {
-      const el = document.getElementById('own-text');
+      const el = document.getElementById(dictation.target);
       dictation.base = el ? el.value.replace(/\s*$/, ' ') : dictation.base;
       try { rec.start(); return; } catch {}
     }
@@ -953,13 +963,10 @@ function startDictation() {
   };
   try { rec.start(); } catch (e) { dictation.hint = `🎤 Diktování nejde spustit: ${e.message}`; render(); return; }
   Object.assign(dictation, { on: true, rec, hint: '' });
-  view.own.text = ta.value;
   render();
 }
 function stopDictation() {
   if (!dictation.on) return;
-  const el = document.getElementById('own-text');
-  if (el) view.own.text = el.value;
   const r = dictation.rec;
   dictation.on = false; dictation.rec = null;
   try { r?.stop(); } catch {}
@@ -1114,7 +1121,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRecipe, rerenderIf: (tab) => { if (view.tab === tab) render(); },
   estimate: (text) => estimateNutrition({ settings: S().settings, text }),
-  readLabel: (imageB64) => readNutritionLabel({ settings: S().settings, imageB64 }) });
+  readLabel: (imageB64) => readNutritionLabel({ settings: S().settings, imageB64 }),
+  photoEstimate: (imageB64, note) => estimateFromPhoto({ settings: S().settings, imageB64, note }),
+  suggest: (o) => suggestNextMeal({ settings: S().settings, ...o }),
+  isDictating: (t) => isDictating(t) });
 
 document.getElementById('ver').textContent = `v${VERSION.n}`;
 render();

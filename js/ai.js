@@ -205,6 +205,8 @@ export async function estimateNutrition({ settings, text }) {
   const prompt = `Odhadni výživové hodnoty jídla, které člověk snědl: „${text}“.
 - Rozděl to na jednotlivé položky. U každé odhadni běžné české množství v gramech (pokud není uvedeno) a kalorie, bílkoviny, sacharidy a tuky pro TO množství.
 - Používej typické hodnoty českých potravin (rohlík 43 g ≈ 130 kcal apod.). Názvy česky.
+- Jídla z řetězců (McDonald's, KFC, Burger King, Starbucks, Bageterie Boulevard, Subway…): použij jejich OFICIÁLNÍ nutriční hodnoty pro ČR, pokud je znáš (velikost porce podle menu – malé/střední/velké hranolky, nápoje…). Do názvu dej značku.
+- Jídlo v restauraci nebo v jídelně: počítej s většími porcemi a více tuku než doma (typický hlavní chod 700–1100 kcal).
 Vrať POUZE JSON pole: [{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]`;
   let r = await callGemini(settings, prompt, 0.2);
   if (!Array.isArray(r)) r = r.items || [r];
@@ -222,6 +224,37 @@ Vrať POUZE JSON {"name":"","brand":"","kcal":číslo,"p":číslo,"c":číslo,"f
   const o = Array.isArray(r) ? r[0] : r;
   if (!o || o.readable === false || !(+o.kcal > 0)) throw new Error('Z fotky se nepodařilo přečíst hodnoty – vyfoť tabulku zblízka a ostře, nebo je opiš ručně.');
   return { name: String(o.name || ''), brand: String(o.brand || ''), kcal: +o.kcal || 0, p: +o.p || 0, c: +o.c || 0, f: +o.f || 0, packageG: +o.packageG || null };
+}
+
+// ---------- Gemini: odhad z fotky talíře ----------
+const ITEMS_JSON = 'Vrať POUZE JSON pole: [{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]';
+const cleanItems = (r) => (Array.isArray(r) ? r : r?.items || [r]).filter((x) => x && x.name)
+  .map((x) => ({ name: String(x.name), grams: +x.grams || 0, kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, f: +x.f || 0 }));
+export async function estimateFromPhoto({ settings, imageB64, note = '' }) {
+  const r = await callGemini(settings, [
+    { inline_data: { mime_type: 'image/jpeg', data: imageB64 } },
+    { text: `Na fotce je jídlo, které člověk snědl${note ? ` (upřesnění: „${note}“)` : ''}. Rozpoznej jednotlivé položky na talíři,
+odhadni jejich množství v gramech podle velikosti (běžný talíř má průměr asi 26 cm) a spočítej kalorie, bílkoviny, sacharidy a tuky pro TO množství.
+Názvy česky. Pokud na fotce žádné jídlo není, vrať [].
+${ITEMS_JSON}` },
+  ], 0.2);
+  const items = cleanItems(r);
+  if (!items.length) throw new Error('Na fotce se nepodařilo rozpoznat jídlo – zkus ji vyfotit shora a celou.');
+  return items;
+}
+
+// ---------- Gemini: co ještě sníst (podle zbytku denního cíle) ----------
+export async function suggestNextMeal({ settings, mealLabel, remaining, eatenToday, person }) {
+  const r = await callGemini(settings, `Navrhni 3 různé možnosti na ${mealLabel} pro člověka, kterému dnes ještě zbývá ${Math.round(remaining.kcal)} kcal a ${Math.round(remaining.p)} g bílkovin
+(sacharidy ${Math.round(remaining.c)} g, tuky ${Math.round(remaining.f)} g). Dnes už snědl/a: ${eatenToday || 'zatím nic'}.
+- Jednoduché, z běžných surovin z českého supermarketu, rychlá příprava (do 15 minut), nebo co se dá koupit hotové.
+- ${person.goal === 'lose' ? 'Cílem je hubnutí – sytá jídla s hodně bílkovinami a zeleninou.' : 'Vyvážené jídlo.'}
+- Máme rádi: ${settings.likes}. Nikdy nepoužívej: ${settings.avoid}.
+${anyPregnant([person]) ? PREGNANCY_PROMPT : ''}
+- Každá možnost ať se vejde do zbývajících kalorií (pokud zbývá málo, navrhni lehkou variantu).
+Vrať POUZE JSON pole 3 objektů: [{"title":"krátký název","desc":"1 věta co a jak","items":[{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]}]`, 0.9);
+  const arr = (Array.isArray(r) ? r : r?.options || []).filter((o) => o && o.items);
+  return arr.map((o) => ({ title: String(o.title || 'Návrh'), desc: String(o.desc || ''), items: cleanItems(o.items) }));
 }
 
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------

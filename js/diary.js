@@ -3,6 +3,8 @@
 // Data: localStorage (offline) + Firestore households/domov/diary/{RRRR-MM}, klíč „idOsoby|datum“.
 import { dailyKcal, personFactor, pregWeekNow } from './nutrition.js';
 
+const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+
 export const MEALS = [
   { id: 'snidane', label: 'Snídaně', emoji: '🥐' },
   { id: 'svacina1', label: 'Dopolední svačina', emoji: '🍎' },
@@ -22,7 +24,7 @@ let syncApi = null;  // sync.js (po přihlášení)
 const watching = {}; // RRRR-MM -> unsubscribe
 let syncErr = '';
 
-const dv = { person: null, date: null, add: null, edit: null };
+const dv = { person: null, date: null, add: null, edit: null, suggest: null };
 const iso = (d) => d.toISOString().slice(0, 10);
 const shiftDay = (date, n) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 
@@ -51,6 +53,86 @@ function setEntries(p, date, list) {
   cache[k] = list;
   saveLocal();
   if (syncApi?.sync?.user) syncApi.saveDiary(date.slice(0, 7), k, list).catch((e) => { syncErr = e.code === 'permission-denied' ? 'perm' : e.message; ctx.rerenderIf('diary'); });
+}
+
+const extraOf = (p, date) => cache[`${dayKey(p, date)}|x`] || {};
+function setExtra(p, date, obj) {
+  const k = `${dayKey(p, date)}|x`;
+  cache[k] = obj; saveLocal();
+  if (syncApi?.sync?.user) syncApi.saveDiary(date.slice(0, 7), k, obj).catch(() => {});
+}
+
+// ---------- obrázek → zmenšený JPEG v base64 (rychlejší odeslání do Gemini) ----------
+async function toJpegB64(file, max = 1400) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+// ---------- váha ----------
+const BMI_GAIN = [ // doporučený přírůstek v těhotenství podle BMI před těhotenstvím (IOM)
+  { max: 18.5, total: [12.5, 18], wk: [0.44, 0.58] }, { max: 25, total: [11.5, 16], wk: [0.35, 0.5] },
+  { max: 30, total: [7, 11.5], wk: [0.23, 0.33] }, { max: 99, total: [5, 9], wk: [0.17, 0.27] },
+];
+export function pregGainRange(p, week) {
+  const base = +p.prePregWeight || +p.weight || 65;
+  const bmi = base / (((+p.height || 165) / 100) ** 2);
+  const g = BMI_GAIN.find((x) => bmi < x.max);
+  const lo = week <= 13 ? (0.5 * week) / 13 : Math.min(g.total[0], 0.5 + (week - 13) * g.wk[0]);
+  const hi = week <= 13 ? (2 * week) / 13 : Math.min(g.total[1], 2 + (week - 13) * g.wk[1]);
+  return { lo, hi, base, bmi };
+}
+const weightsOf = (p) => (ctx.S().weights || {})[p.id] || [];
+
+// Jednoduchý čárový graf jedné řady (bez legendy – nadpis ji pojmenuje). Hover/klepnutí: title u bodů.
+function lineChart(points, { unit = '', band = null } = {}) {
+  if (points.length < 2) return '<p class="muted small">Graf se ukáže od 2 záznamů.</p>';
+  const W = 320, H = 110, P = { l: 34, r: 10, t: 10, b: 20 };
+  const xs = points.map((pt) => new Date(pt.d).getTime());
+  const vals = points.map((pt) => pt.v).concat(band ? [band.lo, band.hi] : []);
+  let min = Math.min(...vals), max = Math.max(...vals); if (max - min < 1) { min -= 0.5; max += 0.5; }
+  const pad = (max - min) * 0.15; min -= pad; max += pad;
+  const x = (t) => P.l + ((t - xs[0]) / (xs[xs.length - 1] - xs[0] || 1)) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - (v - min) / (max - min)) * (H - P.t - P.b);
+  const path = points.map((pt, i) => `${i ? 'L' : 'M'}${x(xs[i]).toFixed(1)},${y(pt.v).toFixed(1)}`).join('');
+  const fmt = (v) => (Math.round(v * 10) / 10).toLocaleString('cs-CZ');
+  const dlab = (t) => new Date(t).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
+  const last = points[points.length - 1];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Graf: ${points.length} záznamů, poslední ${fmt(last.v)} ${unit}">
+    ${[min + pad, max - pad].map((v) => `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${P.l - 4}" y="${y(v) + 3}" text-anchor="end">${fmt(v)}</text>`).join('')}
+    ${band ? `<path class="band" d="M${P.l},${y(band.hi)}H${W - P.r}V${y(band.lo)}H${P.l}Z"/>` : ''}
+    <path class="line" d="${path}"/>
+    ${points.map((pt, i) => `<circle class="dot ${i === points.length - 1 ? 'last' : ''}" cx="${x(xs[i])}" cy="${y(pt.v)}" r="${i === points.length - 1 ? 4.5 : 3}"><title>${dlab(xs[i])}: ${fmt(pt.v)} ${unit}</title></circle>`).join('')}
+    <text class="ax" x="${P.l}" y="${H - 4}">${dlab(xs[0])}</text><text class="ax" x="${W - P.r}" y="${H - 4}" text-anchor="end">${dlab(xs[xs.length - 1])}</text>
+  </svg>`;
+}
+
+// ---------- týdenní souhrn ----------
+function weekHtml(p, t) {
+  const { num } = ctx;
+  const days = [...Array(7)].map((_, i) => shiftDay(dv.date, i - 6));
+  const rows = days.map((d) => ({ d, tot: sum(entriesOf(p, d)), n: entriesOf(p, d).length }));
+  const logged = rows.filter((r) => r.n);
+  if (!logged.length) return '';
+  const avgK = logged.reduce((a, r) => a + r.tot.kcal, 0) / logged.length;
+  const avgP = logged.reduce((a, r) => a + r.tot.p, 0) / logged.length;
+  const inTarget = logged.filter((r) => Math.abs(r.tot.kcal - t.kcal) <= t.kcal * 0.1).length;
+  const W = 320, H = 120, P = { l: 6, r: 6, t: 12, b: 20 }, bw = (W - P.l - P.r) / 7;
+  const max = Math.max(t.kcal * 1.25, ...rows.map((r) => r.tot.kcal));
+  const y = (v) => P.t + (1 - v / max) * (H - P.t - P.b);
+  const bars = rows.map((r, i) => {
+    const x = P.l + i * bw + 4, w = bw - 8, top = y(r.tot.kcal), h = Math.max(0, H - P.b - top);
+    const dn = DAYS_SHORT[(new Date(r.d + 'T12:00:00').getDay() + 6) % 7];
+    return `<g><path class="bar ${r.tot.kcal > t.kcal * 1.1 ? 'over' : ''}" d="M${x},${H - P.b}V${top + 4}Q${x},${top} ${x + 4},${top}H${x + w - 4}Q${x + w},${top} ${x + w},${top + 4}V${H - P.b}Z" ${h ? '' : 'style="display:none"'}><title>${dn} ${new Date(r.d + 'T12:00:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })}: ${Math.round(r.tot.kcal)} kcal · ${Math.round(r.tot.p)} g bílkovin</title></path>
+      <text class="ax" x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${dn}</text></g>`;
+  }).join('');
+  return `<section class="diary-card"><h3>📊 Posledních 7 dní</h3>
+    <div class="stat-grid"><div><b>${Math.round(avgK)}</b><span>kcal průměrně (cíl ${t.kcal})</span></div><div><b>${Math.round(avgP)} g</b><span>bílkovin průměrně (cíl ${t.p})</span></div><div><b>${inTarget}/${logged.length}</b><span>dní v cíli ±10 %</span></div></div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Kalorie za posledních 7 dní">${bars}
+      <line class="target" x1="${P.l}" x2="${W - P.r}" y1="${y(t.kcal)}" y2="${y(t.kcal)}"/><text class="ax" x="${W - P.r}" y="${y(t.kcal) - 3}" text-anchor="end">cíl ${t.kcal}</text></svg>
+    <p class="muted small">Klepnutím na sloupec uvidíš hodnoty dne. Počítají se jen dny se zápisem.</p></section>`;
 }
 
 // ---------- cíle ----------
@@ -150,6 +232,43 @@ const bar = (val, max, label, unit = 'g') => {
   return `<div class="mbar"><div class="mbar-top"><span>${label}</span><span><b>${Math.round(val)}</b> / ${Math.round(max)} ${unit}</span></div><div class="mbar-track"><div class="mbar-fill ${val > max * 1.05 ? 'over' : ''}" style="width:${pct}%"></div></div></div>`;
 };
 
+function checklistHtml(p) {
+  const x = extraOf(p, dv.date);
+  const preg = pregWeekNow(p) != null;
+  const goal = preg ? 10 : 8;
+  const w = +x.water || 0;
+  return `<section class="diary-card">
+    <h3>✅ Dnes</h3>
+    <div class="water"><span>💧 Voda <b>${w}</b>/${goal} sklenic <span class="muted">(${(w * 0.25).toLocaleString('cs-CZ')} l)</span></span>
+      <span><button class="icon small" data-action="d-water" data-v="-1" ${w ? '' : 'disabled'}>−</button> <button class="icon small" data-action="d-water" data-v="1">+</button></span></div>
+    <div class="glasses">${[...Array(goal)].map((_, i) => `<span class="${i < w ? 'full' : ''}">💧</span>`).join('')}</div>
+    ${preg ? `<label class="toggle"><input type="checkbox" data-action="d-vit" ${x.vit ? 'checked' : ''}> 💊 Prenatální vitamíny</label>` : ''}
+  </section>`;
+}
+function weightHtml(p) {
+  const { esc, num } = ctx;
+  const list = weightsOf(p);
+  const todayW = list.find((w) => w.d === dv.date);
+  const wk = pregWeekNow(p);
+  const pts = list.slice(-90).map((w) => ({ d: w.d, v: w.kg }));
+  let pregInfo = '', band = null;
+  if (wk != null) {
+    const r = pregGainRange(p, wk);
+    const cur = (list[list.length - 1]?.kg || +p.weight) - r.base;
+    band = { lo: r.base + r.lo, hi: r.base + r.hi };
+    pregInfo = `<p class="small">🤰 ${wk}. týden: doporučený přírůstek zatím <b>${num(r.lo)}–${num(r.hi)} kg</b> (BMI před těhotenstvím ${num(r.bmi)}). Teď ${cur >= 0 ? '+' : ''}${num(cur)} kg. <span class="muted">Orientačně podle doporučení IOM, rozhoduje lékař.</span></p>`;
+  }
+  const first = list[0], last = list[list.length - 1];
+  return `<section class="diary-card">
+    <h3>⚖️ Váha – ${esc(p.name)}</h3>
+    <div class="inline"><input id="d-weight" type="number" inputmode="decimal" step="0.1" placeholder="dnešní váha (kg)" value="${todayW ? todayW.kg : ''}"><button class="btn primary" data-action="d-weight-save">Uložit</button></div>
+    ${first && last && first !== last ? `<p class="small">Od ${new Date(first.d).toLocaleDateString('cs-CZ')}: <b>${last.kg - first.kg > 0 ? '+' : ''}${num(last.kg - first.kg)} kg</b> (${num(first.kg)} → ${num(last.kg)} kg)</p>` : ''}
+    ${pregInfo}
+    ${lineChart(pts, { unit: 'kg', band })}
+    ${band ? '<p class="muted small">Světlý pruh = doporučené rozmezí váhy pro aktuální týden.</p>' : '<p class="muted small">Uložená váha se propíše do profilu, takže se podle ní přepočítá denní cíl kalorií.</p>'}
+  </section>`;
+}
+
 export function viewDiary() {
   const { S, esc, num } = ctx;
   const st = S();
@@ -185,11 +304,14 @@ export function viewDiary() {
       ${bar(tot.f, t.f, 'Tuky')}
     </div>
   </section>
+  <button class="btn wide" data-action="d-suggest">💡 Co ještě sníst? <span class="muted">(návrh podle zbytku dne)</span></button>
   ${MEALS.map((m) => {
     const items = list.filter((e) => e.meal === m.id);
     const s = sum(items);
     return `<section class="meal">
       <div class="meal-head"><h3>${m.emoji} ${m.label}</h3><span class="muted">${items.length ? `${Math.round(s.kcal)} kcal` : ''}</span>
+        ${items.length ? `<button class="icon small" title="Uložit jako moje jídlo" data-action="d-combo-save" data-meal="${m.id}">⭐</button>` : ''}
+        ${!items.length && entriesOf(p, shiftDay(dv.date, -1)).some((e) => e.meal === m.id) ? `<button class="btn small ghost" data-action="d-copy" data-meal="${m.id}" title="Zkopírovat ze včerejška">📋 Jako včera</button>` : ''}
         <button class="btn small" data-action="d-add" data-meal="${m.id}">+ Přidat</button></div>
       ${m.id === 'obed' && planned && !items.some((e) => e.ref === planned.id) ? `<button class="plan-lunch" data-action="d-plan" data-id="${planned.id}">🍽️ Přidat oběd z plánu: <b>${esc(planned.name)}</b> (${num(personFactor(p, planned))}× porce ≈ ${Math.round(planned.kcal * personFactor(p, planned))} kcal)</button>` : ''}
       ${items.length ? `<ul class="entries">${items.map((e) => `<li data-action="d-edit" data-id="${esc(e.id)}">
@@ -199,11 +321,31 @@ export function viewDiary() {
       </li>`).join('')}</ul>` : ''}
     </section>`;
   }).join('')}
+  ${checklistHtml(p)}
+  ${weightHtml(p)}
+  ${weekHtml(p, t)}
   <p class="muted small">Cíl: ${t.kcal} kcal, ${t.p} g bílkovin, ${t.c} g sacharidů, ${t.f} g tuků denně (z profilu v Nastavení). Hodnoty potravin z Open Food Facts nebo odhad – berte je orientačně.</p>`;
 }
 
 export function viewDiaryModal() {
   const { esc, num, S } = ctx;
+  if (dv.suggest) {
+    const g = dv.suggest; const meal = MEALS.find((m) => m.id === g.meal);
+    return `<div class="overlay" data-action="d-close-bg"><div class="modal sheet" role="dialog"><div class="grabber"></div>
+      <button class="close" data-action="d-close">✕</button>
+      <div class="modal-body"><h2>💡 Co sníst – ${meal.label.toLowerCase()}</h2>
+        <p class="muted small">${g.remaining ? `Zbývá ${Math.round(g.remaining.kcal)} kcal a ${Math.round(g.remaining.p)} g bílkovin.` : ''}
+          <select id="d-sug-meal" class="fsel">${MEALS.map((m) => `<option value="${m.id}" ${m.id === g.meal ? 'selected' : ''}>${m.label}</option>`).join('')}</select></p>
+        ${g.busy ? '<p class="muted"><span class="spin dark"></span> Vymýšlím…</p>' : ''}
+        ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
+        ${(g.options || []).map((o, i) => { const t = o.items.reduce((a, x) => ({ k: a.k + x.kcal, p: a.p + x.p }), { k: 0, p: 0 }); return `<div class="sug">
+          <b>${esc(o.title)}</b> <span class="muted">${Math.round(t.k)} kcal · ${Math.round(t.p)} g B</span>
+          <p class="small">${esc(o.desc)}</p>
+          <p class="muted small">${o.items.map((x) => `${esc(x.name)} ${Math.round(x.grams)} g`).join(' · ')}</p>
+          <button class="btn small primary" data-action="d-sug-add" data-i="${i}">+ Přidat do: ${meal.label}</button></div>`; }).join('')}
+        ${g.options && !g.busy ? '<button class="btn ghost small" data-action="d-suggest-go">🔄 Jiné návrhy</button>' : ''}
+      </div></div></div>`;
+  }
   if (dv.edit) {
     const p = person();
     const e = entriesOf(p, dv.date).find((x) => x.id === dv.edit);
@@ -236,8 +378,16 @@ export function viewDiaryModal() {
     body = `<div class="scan-box"><video id="scan-video" playsinline muted></video><div class="scan-line"></div></div>
       <p class="muted small">Namiř kameru na čárový kód výrobku.</p>`;
   } else if (a.tab === 'ai') {
-    body = `<label class="fld">Co jsi snědl/a? (klidně víc věcí)<textarea id="d-ai-text" rows="3" placeholder="např. 2 rohlíky s máslem a šunkou, bílý jogurt a banán">${esc(a.aiText || '')}</textarea></label>
-      <button class="btn primary" data-action="d-ai" ${a.busy ? 'disabled' : ''}>${a.busy ? '<span class="spin"></span> Počítám…' : '✨ Odhadnout kalorie'}</button>
+    const dict = ctx.isDictating('d-ai-text');
+    body = `<label class="fld">Co jsi snědl/a? (napiš, nadiktuj, nebo vyfoť talíř)<textarea id="d-ai-text" rows="3" placeholder="např. 2 rohlíky s máslem a šunkou, bílý jogurt a banán">${esc(a.aiText || '')}</textarea></label>
+      <div class="row">
+        <button class="btn ${dict ? 'rec' : ''}" data-action="dictate" data-target="d-ai-text">${dict ? '⏹ Zastavit' : '🎤 Diktovat'}</button>
+        <label class="btn ${a.busy ? 'disabled' : ''}">📸 Vyfotit talíř<input type="file" id="d-plate" accept="image/*" capture="environment" hidden></label>
+        <button class="btn primary" data-action="d-ai" ${a.busy || dict ? 'disabled' : ''}>${a.busy ? '<span class="spin"></span> Počítám…' : '✨ Odhadnout'}</button>
+      </div>
+      <div class="row quick-src">${[["🍔 McDonald's", "McDonald's: "], ['🍗 KFC', 'KFC: '], ['🍽️ Restaurace', 'V restauraci: '], ['🥡 Jídelna', 'Oběd v jídelně: ']].map(([l, v]) => `<button class="chip small" data-action="d-ai-prefix" data-v="${esc(v)}">${l}</button>`).join('')}</div>
+      ${dict ? '<p class="muted small">🔴 Poslouchám… pak klepni na Zastavit a Odhadnout.</p>' : ''}
+      ${a.photo ? '<p class="muted small">📸 Odhad z fotky – zkontroluj položky. Text v poli se použije jako upřesnění.</p>' : ''}
       ${a.aiResult ? `<ul class="entries pick">${a.aiResult.map((x, i) => `<li><span class="en-name">${esc(x.name)} <span class="muted">${Math.round(x.grams)} g</span></span><span class="en-kcal">${Math.round(x.kcal)} kcal</span><span class="en-macro muted">B ${Math.round(x.p)} · S ${Math.round(x.c)} · T ${Math.round(x.f)}</span></li>`).join('')}</ul>
         <button class="btn primary big" data-action="d-ai-save">Přidat vše do: ${meal.label}</button>` : ''}`;
   } else if (a.tab === 'manual') {
@@ -254,7 +404,9 @@ export function viewDiaryModal() {
   } else {
     const q = (a.q || '').toLowerCase();
     const mine = foods.filter((f) => !q || `${f.name} ${f.brand || ''}`.toLowerCase().includes(q)).slice(0, q ? 20 : 12);
+    const combos = (S().combos || []).filter((c) => !q || c.name.toLowerCase().includes(q));
     body = `<div class="inline"><input id="d-q" type="search" placeholder="Hledat potravinu (tvaroh, kuřecí prsa…)" value="${esc(a.q || '')}"><button class="btn" data-action="d-search">🔍</button></div>
+      ${combos.length ? `<h4>⭐ Moje jídla</h4><ul class="entries pick">${combos.map((c) => `<li data-action="d-combo-add" data-id="${esc(c.id)}"><span class="en-name">${esc(c.name)} <span class="muted">${c.items.length} položek</span></span><span class="en-kcal">${Math.round(c.items.reduce((x, i) => x + i.kcal, 0))} kcal<button class="icon small combo-del" data-action="d-combo-del" data-id="${esc(c.id)}" title="Smazat">✕</button></span></li>`).join('')}</ul>` : ''}
       ${mine.length ? `<h4>${q ? 'Tvoje potraviny' : 'Nedávné'}</h4><ul class="entries pick">${mine.map((f) => `<li data-action="d-pick" data-src="mine" data-id="${esc(f.id)}"><span class="en-name">${esc(f.name)}${f.brand ? ` <span class="muted">${esc(f.brand)}</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>` : ''}
       ${a.busy ? '<p class="muted"><span class="spin dark"></span> Hledám v databázi…</p>' : ''}
       ${a.results ? (a.results.length ? `<h4>Open Food Facts</h4><ul class="entries pick">${a.results.map((f, i) => `<li data-action="d-pick" data-src="res" data-i="${i}"><span class="en-name">${esc(f.name)}${f.brand ? ` <span class="muted">${esc(f.brand)}</span>` : ''}</span><span class="en-kcal">${Math.round(f.per100.kcal)} kcal/100 g</span></li>`).join('')}</ul>` : '<p class="muted">Nic nenalezeno – zkus jiný název, čárový kód nebo ✨ odhad.</p>') : ''}`;
@@ -275,17 +427,17 @@ function addEntries(es) {
   const p = person();
   setEntries(p, dv.date, [...entriesOf(p, dv.date), ...es]);
 }
-const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; };
+const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; dv.suggest = null; };
 
 export async function diaryAction(a, el) {
   const { render, toast } = ctx;
   switch (a) {
     case 'd-person': dv.person = el.dataset.id; render(); return true;
     case 'd-day': dv.date = shiftDay(dv.date, +el.dataset.v); render(); return true;
-    case 'd-add': dv.add = { meal: el.dataset.meal, tab: 'search', q: '' }; render(); setTimeout(() => document.getElementById('d-q')?.focus(), 50); return true;
+    case 'd-add': dv.suggest = null; dv.edit = null; dv.add = { meal: el.dataset.meal, tab: 'search', q: '' }; render(); setTimeout(() => document.getElementById('d-q')?.focus(), 50); return true;
     case 'd-close-bg':
       // klepnutí vedle okna (např. při oddalování prsty) nesmí smazat rozepsané
-      if (dv.edit || (dv.add && (dv.add.aiText || dv.add.q || dv.add.pick || dv.add.manual?.name || dv.add.tab === 'scan'))) return true;
+      if (dv.edit || dv.suggest?.busy || (dv.add && (dv.add.aiText || dv.add.q || dv.add.pick || dv.add.manual?.name || dv.add.tab === 'scan'))) return true;
       closeAdd(); render(); return true;
     case 'd-close': closeAdd(); render(); return true;
     case 'd-tab':
@@ -326,6 +478,11 @@ export async function diaryAction(a, el) {
       try { dv.add.aiResult = await ctx.estimate(text); } catch (e) { dv.add.msg = e.message; }
       dv.add.busy = false; render(); return true;
     }
+    case 'd-ai-prefix': {
+      const ta = document.getElementById('d-ai-text');
+      if (!ta.value.startsWith(el.dataset.v)) ta.value = el.dataset.v + ta.value.replace(/^(McDonald's|KFC|V restauraci|Oběd v jídelně): /, '');
+      dv.add.aiText = ta.value; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true;
+    }
     case 'd-ai-save':
       addEntries(dv.add.aiResult.map((x) => ({ id: newEntryId(), meal: dv.add.meal, name: x.name, grams: x.grams, per100: x.grams ? { kcal: (x.kcal / x.grams) * 100, p: (x.p / x.grams) * 100, c: (x.c / x.grams) * 100, f: (x.f / x.grams) * 100 } : null, kcal: x.kcal, p: x.p, c: x.c, f: x.f, src: 'ai' })));
       toast('Přidáno ✨'); closeAdd(); render(); return true;
@@ -335,6 +492,65 @@ export async function diaryAction(a, el) {
       toast(`Oběd přidán (${Math.round(r.kcal * f)} kcal)`); render(); return true;
     }
     case 'd-edit': dv.edit = el.dataset.id; render(); return true;
+    case 'd-water': { const p = person(); const x = extraOf(p, dv.date); setExtra(p, dv.date, { ...x, water: Math.max(0, (+x.water || 0) + +el.dataset.v) }); render(); return true; }
+    case 'd-vit': { const p = person(); setExtra(p, dv.date, { ...extraOf(p, dv.date), vit: el.checked }); return true; }
+    case 'd-weight-save': {
+      const kg = +String(document.getElementById('d-weight').value).replace(',', '.');
+      if (!(kg > 25 && kg < 300)) { toast('Zadej váhu v kg'); return true; }
+      const p = person();
+      ctx.update((s) => {
+        s.weights = s.weights || {};
+        const list = (s.weights[p.id] || []).filter((w) => w.d !== dv.date);
+        list.push({ d: dv.date, kg }); list.sort((a, b) => a.d.localeCompare(b.d));
+        s.weights[p.id] = list.slice(-400);
+        const me = s.settings.people.find((x) => x.id === p.id);
+        if (me) {
+          if (pregWeekNow(me) != null && !me.prePregWeight) me.prePregWeight = me.weight; // výchozí váha pro těhotenský přírůstek
+          if (dv.date === ctx.todayISO()) me.weight = kg;
+        }
+      });
+      toast(`⚖️ Uloženo: ${kg} kg`); return true;
+    }
+    case 'd-copy': {
+      const p = person(); const meal = el.dataset.meal;
+      const y = entriesOf(p, shiftDay(dv.date, -1)).filter((e) => e.meal === meal).map((e) => ({ ...e, id: newEntryId() }));
+      addEntries(y); toast(`📋 Zkopírováno ze včerejška (${y.length})`); render(); return true;
+    }
+    case 'd-combo-save': {
+      const p = person(); const meal = el.dataset.meal;
+      const items = entriesOf(p, dv.date).filter((e) => e.meal === meal).map(({ id, meal: _m, ...rest }) => rest);
+      const name = prompt('Název jídla (např. Moje snídaně):', `Moje ${MEALS.find((m) => m.id === meal).label.toLowerCase()}`);
+      if (!name) return true;
+      ctx.update((s) => { s.combos = [{ id: newEntryId(), name: name.trim(), items }, ...(s.combos || [])].slice(0, 50); });
+      toast(`⭐ Uloženo „${name}“ – najdeš ho v + Přidat`); return true;
+    }
+    case 'd-combo-add': {
+      const c = (ctx.S().combos || []).find((x) => x.id === el.dataset.id); if (!c) return true;
+      addEntries(c.items.map((i) => ({ ...i, id: newEntryId(), meal: dv.add.meal })));
+      toast(`⭐ ${c.name} přidáno`); closeAdd(); render(); return true;
+    }
+    case 'd-combo-del': if (confirm('Smazat toto uložené jídlo?')) ctx.update((s) => { s.combos = (s.combos || []).filter((c) => c.id !== el.dataset.id); }); return true;
+    case 'd-suggest': {
+      const h = new Date().getHours();
+      const meal = dv.date !== ctx.todayISO() ? 'vecere' : h < 10 ? 'snidane' : h < 12 ? 'svacina1' : h < 15 ? 'obed' : h < 18 ? 'svacina2' : 'vecere';
+      dv.add = null; dv.edit = null; dv.suggest = { meal };
+      return diaryAction('d-suggest-go', el);
+    }
+    case 'd-suggest-go': {
+      const p = person(); const t = targets(p); const list = entriesOf(p, dv.date); const tot = sum(list);
+      const g = dv.suggest;
+      g.meal = document.getElementById('d-sug-meal')?.value || g.meal;
+      g.remaining = { kcal: Math.max(0, t.kcal - tot.kcal), p: Math.max(0, t.p - tot.p), c: Math.max(0, t.c - tot.c), f: Math.max(0, t.f - tot.f) };
+      g.busy = true; g.err = ''; g.options = null; render();
+      try { g.options = await ctx.suggest({ mealLabel: MEALS.find((m) => m.id === g.meal).label.toLowerCase(), remaining: g.remaining, eatenToday: list.map((e) => e.name).join(', '), person: p }); }
+      catch (e) { g.err = e.message; }
+      g.busy = false; render(); return true;
+    }
+    case 'd-sug-add': {
+      const o = dv.suggest.options[+el.dataset.i]; const meal = dv.suggest.meal;
+      addEntries(o.items.map((x) => ({ id: newEntryId(), meal, name: x.name, grams: x.grams, per100: x.grams ? { kcal: (x.kcal / x.grams) * 100, p: (x.p / x.grams) * 100, c: (x.c / x.grams) * 100, f: (x.f / x.grams) * 100 } : null, kcal: x.kcal, p: x.p, c: x.c, f: x.f, src: 'ai' })));
+      toast(`Přidáno: ${o.title}`); dv.suggest = null; render(); return true;
+    }
     case 'd-edit-save': {
       const p = person();
       const list = entriesOf(p, dv.date).map((e) => {
@@ -366,22 +582,25 @@ export function diaryInput(e) {
 }
 // Fotka nutriční tabulky → zmenšit (rychlejší odeslání) → Gemini přečte hodnoty → vyplní ruční formulář.
 export async function diaryChange(e) {
+  if (e.target.dataset?.action === 'd-vit') { await diaryAction('d-vit', e.target); return true; }
+  if (e.target.id === 'd-sug-meal' && dv.suggest) { dv.suggest.meal = e.target.value; ctx.render(); return true; }
+  if (e.target.id === 'd-plate' && e.target.files?.[0] && dv.add) {
+    dv.add.busy = true; dv.add.msg = ''; ctx.render();
+    try { dv.add.aiResult = await ctx.photoEstimate(await toJpegB64(e.target.files[0], 1280), dv.add.aiText || ''); dv.add.photo = true; }
+    catch (err) { dv.add.msg = err.message; }
+    dv.add.busy = false; ctx.render(); return true;
+  }
   if (e.target.id !== 'd-photo' || !e.target.files?.[0] || !dv.add) return false;
   const file = e.target.files[0];
   dv.add.busy = true; dv.add.msg = ''; ctx.render();
   try {
-    const img = await createImageBitmap(file);
-    const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
-    const cv = document.createElement('canvas'); cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    const b64 = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
-    const r = await ctx.readLabel(b64);
+    const r = await ctx.readLabel(await toJpegB64(file));
     dv.add.manual = { ...(dv.add.manual || {}), name: r.name, brand: r.brand, kcal: r.kcal, p: r.p, c: r.c, f: r.f, unitG: dv.add.manual?.unitG || '' };
     dv.add.msg = `✓ Přečteno z fotky${r.packageG ? ` (balení ${r.packageG} g)` : ''} – zkontroluj hodnoty a pokračuj.`;
   } catch (err) { dv.add.msg = err.message; }
   dv.add.busy = false; ctx.render();
   return true;
 }
-export const diaryModalOpen = () => !!(dv.add || dv.edit);
+export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest);
 export const diaryKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };
 export const closeDiaryModal = () => { closeAdd(); };
