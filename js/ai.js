@@ -100,7 +100,7 @@ Pravidla:
 - Máme rádi: ${settings.likes}.
 - NIKDY nepoužívej: ${settings.avoid}.
 - SNADNÉ na doma: max. 40 minut, žádné speciální techniky, max. cca 12 ingrediencí.
-- VYBAVENÍ kuchyně: ${settings.equipment || 'trouba, sporák'}. Kde to dává smysl (maso, brambory, hranolky, zelenina, špízy, ryba, kuře), připravuj v HORKOVZDUŠNÉ FRITÉZE – méně tuku. V kroku vždy uveď teplotu a čas, např. „Vlož do horkovzdušné fritézy na 200 °C na 12–15 minut, v polovině otoč.“ Ostatní (rýže, těstoviny, omáčky, wok) na sporáku.
+- VYBAVENÍ kuchyně: ${settings.equipment || 'trouba, sporák'}. Kde to dává smysl (maso, brambory, hranolky, zelenina, špízy, ryba, kuře), připravuj v HORKOVZDUŠNÉ FRITÉZE – méně tuku. V kroku vždy uveď teplotu a čas, např. „Vlož do horkovzdušné fritézy na 200 °C na 12–15 minut, v polovině otoč.“ Ostatní (těstoviny, omáčky, wok) na sporáku. Jasmínovou/basmati rýži vař vždy v RÝŽOVARU – v kroku jen napiš „Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).“, nepopisuj vaření rýže v hrnci.
 - Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (Kralupy nad Vltavou: ${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
 - Přednostně používej suroviny z katalogu níže.
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}

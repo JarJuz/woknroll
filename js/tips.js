@@ -1,6 +1,6 @@
 // Rádce: orientační časy a teploty pro běžné vaření. Časy se liší podle velikosti kusů a konkrétního spotřebiče.
 // m = způsob: voda | pánev | trouba | fritéza | pára | hrnec ; min = minuty pro časovač (horní hranice rozsahu)
-export const HOW = { voda: '💧 Voda', pánev: '🍳 Pánev', trouba: '♨️ Trouba', fritéza: '🌀 Fritéza', pára: '☁️ Pára', hrnec: '🍲 Hrnec', wok: '🥘 Wok' };
+export const HOW = { voda: '💧 Voda', pánev: '🍳 Pánev', trouba: '♨️ Trouba', fritéza: '🌀 Fritéza', pára: '☁️ Pára', hrnec: '🍲 Hrnec', wok: '🥘 Wok', rýžovar: '🍚 Rýžovar' };
 
 export const TIPS = [
   { cat: 'Přílohy', emoji: '🥔', items: [
@@ -25,9 +25,10 @@ export const TIPS = [
       { m: 'trouba', temp: '200 °C', time: '45–60 min', min: 60 }],
       tip: 'Propíchej vidličkou, potři olejem a osol.' },
     { name: 'Rýže jasmínová / basmati', ways: [
-      { m: 'hrnec', time: '12 min + 10 min dojít', min: 12, note: 'poměr 1 : 1,5 vody' }],
-      tip: 'Propláchni, přiveď k varu, ztlum na minimum pod pokličkou. Pak 10 min nech stát a nemíchej. 75 g suché rýže na porci.' },
-    { name: 'Rýže dlouhozrnná', ways: [{ m: 'hrnec', time: '15–18 min', min: 18, note: 'poměr 1 : 2 vody' }],
+      { m: 'rýžovar', time: '1 šálek rýže : 1,5 šálku vody', note: 'náš poměr' },
+      { m: 'hrnec', time: '12 min + 10 min dojít', min: 12, note: 'stejný poměr 1 : 1,5' }],
+      tip: 'Rýži před vařením propláchni, bude méně lepivá. Na 2 porce stačí 1 šálek rýže. V hrnci: přiveď k varu, ztlum na minimum pod pokličkou, pak 10 min nech stát a nemíchej.' },
+    { name: 'Rýže dlouhozrnná', ways: [{ m: 'rýžovar', time: '1 šálek rýže : 1,5–2 šálky vody' }, { m: 'hrnec', time: '15–18 min', min: 18, note: 'poměr 1 : 2 vody' }],
       tip: 'Na smaženou rýži je nejlepší rýže uvařená den předem a vychlazená.' },
     { name: 'Těstoviny', ways: [{ m: 'voda', time: 'dle obalu', note: 'al dente = o 1 min méně' }],
       tip: '1 l vody a 10 g soli na 100 g těstovin. Před scezením odlož hrnek vody, zahustí a spojí omáčku. 80–100 g na porci.' },

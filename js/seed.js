@@ -3,7 +3,7 @@
 export const SEED = [
   { id: 's01', name: 'Kuřecí teriyaki bowl s brokolicí', cuisine: 'Japonská', emoji: '🍱', protein: 'kuře', time: 30, kcal: 560, p: 48, c: 62, f: 11, img: 'chicken teriyaki rice bowl broccoli',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 150], ['brokolice', 1], ['sojova-omacka', 40], ['med', 15], ['zazvor', 10], ['cesnek', 2], ['sezam', 5], ['jarni-cibulka', 1]],
-    steps: ['Uvař rýži podle návodu.', 'Kuře nakrájej na kostky a orestuj na lžičce oleje dozlatova.', 'Smíchej sójovku, med, nastrouhaný zázvor a česnek. Vlij na kuře a 2 minuty redukuj na lesklou glazuru.', 'Brokolici rozděl na růžičky a 4 minuty vař v páře.', 'Naservíruj do misek, posyp sezamem a jarní cibulkou.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Kuře nakrájej na kostky a orestuj na lžičce oleje dozlatova.', 'Smíchej sójovku, med, nastrouhaný zázvor a česnek. Vlij na kuře a 2 minuty redukuj na lesklou glazuru.', 'Brokolici rozděl na růžičky a 4 minuty vař v páře.', 'Naservíruj do misek, posyp sezamem a jarní cibulkou.'] },
 
   { id: 's02', name: 'Hovězí steak s pečenými bramborami a fazolkami', cuisine: 'Mezinárodní', emoji: '🥩', protein: 'hovězí', time: 35, kcal: 620, p: 52, c: 45, f: 24, img: 'beef steak roasted potatoes green beans',
     ing: [['hovezi-steak', 400], ['brambory', 600], ['fazolky', 250], ['olivovy-olej', 20], ['rozmaryn', 1], ['cesnek', 3]],
@@ -19,11 +19,11 @@ export const SEED = [
 
   { id: 's05', name: 'Bulgogi hovězí s rýží a okurkovým salátem', cuisine: 'Korejská', emoji: '🥢', protein: 'hovězí', time: 30, kcal: 590, p: 42, c: 60, f: 18, img: 'beef bulgogi rice bowl',
     ing: [['hovezi-platky', 350], ['ryze-jasmin', 150], ['sojova-omacka', 40], ['med', 15], ['cesnek', 3], ['zazvor', 10], ['sezamovy-olej', 10], ['okurka', 1], ['ryzovy-ocet', 15], ['sezam', 5], ['jarni-cibulka', 1]],
-    steps: ['Hovězí nakrájej na tenké plátky a nalož na 15+ minut do sójovky, medu, česneku, zázvoru a sezamového oleje.', 'Uvař rýži.', 'Okurku nakrájej na tenké plátky a zakap rýžovým octem se špetkou soli.', 'Maso orestuj na velmi rozpálené pánvi 2–3 minuty.', 'Podávej s rýží a okurkou, posyp sezamem a cibulkou.'] },
+    steps: ['Hovězí nakrájej na tenké plátky a nalož na 15+ minut do sójovky, medu, česneku, zázvoru a sezamového oleje.', 'Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Okurku nakrájej na tenké plátky a zakap rýžovým octem se špetkou soli.', 'Maso orestuj na velmi rozpálené pánvi 2–3 minuty.', 'Podávej s rýží a okurkou, posyp sezamem a cibulkou.'] },
 
   { id: 's06', name: 'Kuřecí satay špízy s okurkovým salátem', cuisine: 'Indonéská', emoji: '🍢', protein: 'kuře', time: 35, kcal: 580, p: 50, c: 55, f: 18, img: 'chicken satay skewers peanut',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['arasidove-maslo', 30], ['sojova-omacka', 20], ['limetka', 1], ['kurkuma', 1], ['okurka', 1], ['cervena-cibule', 1], ['ryzovy-ocet', 15]],
-    steps: ['Kuře nakrájej na proužky a obal v kurkumě, soli a lžíci sójovky. Napíchej na špejle.', 'Uvař rýži.', 'Špízy dej do horkovzdušné fritézy na 200 °C na 10–12 minut, v polovině otoč. (Nebo na pánvi 4 minuty z každé strany.)', 'Arašídové máslo rozmíchej se sójovkou, limetkou a trochou horké vody na hustý dip.', 'Okurku a cibuli nakrájej na tenko a zakap octem. Podávej vše společně.'] },
+    steps: ['Kuře nakrájej na proužky a obal v kurkumě, soli a lžíci sójovky. Napíchej na špejle.', 'Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Špízy dej do horkovzdušné fritézy na 200 °C na 10–12 minut, v polovině otoč. (Nebo na pánvi 4 minuty z každé strany.)', 'Arašídové máslo rozmíchej se sójovkou, limetkou a trochou horké vody na hustý dip.', 'Okurku a cibuli nakrájej na tenko a zakap octem. Podávej vše společně.'] },
 
   { id: 's07', name: 'Vepřová panenka s bramborovou kaší a pečenou mrkví', cuisine: 'Česká (lehká)', emoji: '🥔', protein: 'vepřové', time: 40, kcal: 560, p: 46, c: 50, f: 17, img: 'pork tenderloin mashed potatoes roasted carrots',
     ing: [['vepr-panenka', 400], ['brambory', 600], ['mleko', 100], ['mrkev', 300], ['olivovy-olej', 15], ['dijon', 10], ['rozmaryn', 1]],
@@ -35,11 +35,11 @@ export const SEED = [
 
   { id: 's09', name: 'Kung pao kuře', cuisine: 'Čínská', emoji: '🌶️', protein: 'kuře', time: 25, kcal: 590, p: 48, c: 58, f: 18, img: 'kung pao chicken',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['paprika', 1], ['cuketa', 1], ['arasidy', 30], ['chilli', 2], ['cesnek', 3], ['zazvor', 10], ['sojova-omacka', 30], ['ryzovy-ocet', 15], ['med', 10]],
-    steps: ['Uvař rýži.', 'Kuře nakrájej na kostičky a orestuj ve woku dozlatova.', 'Přidej chilli, česnek a zázvor a 30 sekund míchej.', 'Přidej kostky papriky a cukety a 3 minuty opékej.', 'Vmíchej sójovku, ocet a med a nakonec arašídy. Podávej s rýží.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Kuře nakrájej na kostičky a orestuj ve woku dozlatova.', 'Přidej chilli, česnek a zázvor a 30 sekund míchej.', 'Přidej kostky papriky a cukety a 3 minuty opékej.', 'Vmíchej sójovku, ocet a med a nakonec arašídy. Podávej s rýží.'] },
 
   { id: 's10', name: 'Kuřecí fajitas bowl s fazolemi', cuisine: 'Mexická', emoji: '🌮', protein: 'kuře', time: 30, kcal: 610, p: 50, c: 62, f: 16, img: 'chicken fajita burrito bowl',
     ing: [['kureci-prsa', 400], ['ryze-basmati', 130], ['paprika', 2], ['cervena-cibule', 1], ['cerne-fazole', 1], ['kukurice', 1], ['avokado', 1], ['limetka', 1], ['paprika-mleta', 1], ['kmin', 1], ['koriandr', 1], ['recky-jogurt', 80]],
-    steps: ['Uvař rýži a zakap ji limetkou.', 'Kuře nakrájej na nudličky, obal v paprice, kmínu a soli a orestuj.', 'Na stejné pánvi orestuj proužky papriky a cibule.', 'Prohřej scezené fazole s kukuřicí.', 'Do misek dej rýži, maso, zeleninu, fazole, avokádo, lžíci jogurtu a koriandr.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody) a zakap ji limetkou.', 'Kuře nakrájej na nudličky, obal v paprice, kmínu a soli a orestuj.', 'Na stejné pánvi orestuj proužky papriky a cibule.', 'Prohřej scezené fazole s kukuřicí.', 'Do misek dej rýži, maso, zeleninu, fazole, avokádo, lžíci jogurtu a koriandr.'] },
 
   { id: 's11', name: 'Penne s kuřetem, sušenými rajčaty a rukolou', cuisine: 'Italská', emoji: '🍝', protein: 'kuře', time: 25, kcal: 620, p: 50, c: 66, f: 15, img: 'penne chicken sun dried tomatoes arugula',
     ing: [['kureci-prsa', 350], ['testoviny', 180], ['susena-rajcata', 40], ['rukola', 60], ['cesnek', 2], ['parmazan', 25], ['olivovy-olej', 10]],
@@ -59,11 +59,11 @@ export const SEED = [
 
   { id: 's15', name: 'Hovězí stir-fry s paprikou a jasmínovou rýží', cuisine: 'Čínská', emoji: '🥡', protein: 'hovězí', time: 25, kcal: 580, p: 44, c: 60, f: 16, img: 'beef pepper stir fry rice',
     ing: [['hovezi-platky', 350], ['ryze-jasmin', 150], ['paprika', 2], ['cibule', 1], ['cesnek', 2], ['zazvor', 10], ['sojova-omacka', 30], ['sezamovy-olej', 10]],
-    steps: ['Uvař rýži.', 'Hovězí nakrájej na tenké nudličky a smíchej s lžící sójovky.', 'Na velmi rozpáleném woku opékej maso po dávkách 1–2 minuty a pak ho vyndej.', 'Orestuj papriku, cibuli, česnek a zázvor.', 'Vrať maso, přidej sójovku a sezamový olej a promíchej.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Hovězí nakrájej na tenké nudličky a smíchej s lžící sójovky.', 'Na velmi rozpáleném woku opékej maso po dávkách 1–2 minuty a pak ho vyndej.', 'Orestuj papriku, cibuli, česnek a zázvor.', 'Vrať maso, přidej sójovku a sezamový olej a promíchej.'] },
 
   { id: 's16', name: 'Kuřecí yakitori s rýží a fazolkami', cuisine: 'Japonská', emoji: '🍡', protein: 'kuře', time: 30, kcal: 550, p: 49, c: 60, f: 11, img: 'chicken yakitori skewers rice',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['fazolky', 250], ['jarni-cibulka', 2], ['sojova-omacka', 30], ['med', 10], ['ryzovy-ocet', 10], ['sezam', 5]],
-    steps: ['Uvař rýži.', 'Kuře nakrájej na kostky a napíchej na špejle střídavě s kousky jarní cibulky.', 'Sójovku, med a ocet svař na hustou glazuru.', 'Špízy opékej 8 minut a během opékání je potírej glazurou.', 'Fazolky vař 5 minut v osolené vodě. Podávej se sezamem.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Kuře nakrájej na kostky a napíchej na špejle střídavě s kousky jarní cibulky.', 'Sójovku, med a ocet svař na hustou glazuru.', 'Špízy opékej 8 minut a během opékání je potírej glazurou.', 'Fazolky vař 5 minut v osolené vodě. Podávej se sezamem.'] },
 
   { id: 's17', name: 'Vietnamská bun bowl s vepřovým', cuisine: 'Vietnamská', emoji: '🥗', protein: 'vepřové', time: 30, kcal: 570, p: 42, c: 66, f: 14, img: 'vietnamese bun noodle bowl pork',
     ing: [['vepr-kyta', 350], ['ryzove-nudle', 150], ['salat', 1], ['okurka', 1], ['mrkev', 100], ['mata', 1], ['koriandr', 1], ['arasidy', 20], ['rybi-omacka', 20], ['limetka', 2], ['med', 10], ['cesnek', 2], ['chilli', 1]],
@@ -71,7 +71,7 @@ export const SEED = [
 
   { id: 's18', name: 'Tandoori kuře s basmati a raitou', cuisine: 'Indická', emoji: '🍛', protein: 'kuře', time: 35, kcal: 590, p: 52, c: 62, f: 12, img: 'tandoori chicken basmati raita',
     ing: [['kureci-prsa', 400], ['ryze-basmati', 140], ['bily-jogurt', 200], ['garam-masala', 2], ['paprika-mleta', 1], ['kurkuma', 1], ['cesnek', 2], ['zazvor', 10], ['citron', 1], ['okurka', 1], ['mata', 1]],
-    steps: ['Polovinu jogurtu smíchej s kořením, česnekem, zázvorem, citronem a solí a nalož kuře (ideálně přes noc, stačí i 30 minut).', 'Kuře dej do horkovzdušné fritézy na 200 °C na 14–16 minut, v polovině otoč. (V troubě 230 °C, 18–20 minut.)', 'Uvař rýži.', 'Na raitu smíchej zbytek jogurtu s nastrouhanou okurkou a mátou.', 'Kuře nakrájej a podávej s rýží a raitou.'] },
+    steps: ['Polovinu jogurtu smíchej s kořením, česnekem, zázvorem, citronem a solí a nalož kuře (ideálně přes noc, stačí i 30 minut).', 'Kuře dej do horkovzdušné fritézy na 200 °C na 14–16 minut, v polovině otoč. (V troubě 230 °C, 18–20 minut.)', 'Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Na raitu smíchej zbytek jogurtu s nastrouhanou okurkou a mátou.', 'Kuře nakrájej a podávej s rýží a raitou.'] },
 
   { id: 's19', name: 'Steak s batátovými hranolky a salátem', cuisine: 'Americká', emoji: '🍟', protein: 'hovězí', time: 30, kcal: 650, p: 48, c: 50, f: 26, img: 'steak sweet potato fries salad',
     ing: [['hovezi-steak', 400], ['bataty', 500], ['salat', 1], ['cherry-rajcata', 150], ['olivovy-olej', 20], ['balsamico', 10], ['paprika-mleta', 1]],
@@ -79,7 +79,7 @@ export const SEED = [
 
   { id: 's20', name: 'Smažená rýže s krevetami', cuisine: 'Čínská', emoji: '🍚', protein: 'krevety', time: 20, kcal: 540, p: 38, c: 62, f: 14, img: 'shrimp fried rice',
     ing: [['krevety', 300], ['ryze-jasmin', 140], ['vejce', 2], ['hrasek', 100], ['mrkev', 80], ['jarni-cibulka', 1], ['cesnek', 2], ['sojova-omacka', 30], ['sezamovy-olej', 10]],
-    steps: ['Rýži uvař ideálně den předem a vychlaď (nebude se lepit).', 'Ve woku orestuj krevety s česnekem a vyndej je.', 'Orestuj kostičky mrkve a hrášek, odsuň je stranou a usmaž vejce.', 'Přidej rýži a na plném plameni ji 3 minuty opékej.', 'Vrať krevety, přidej sójovku a sezamový olej a posyp cibulkou.'] },
+    steps: ['Rýži uvař v rýžovaru (1 šálek rýže : 1,5 šálku vody), ideálně den předem, a vychlaď (nebude se lepit).', 'Ve woku orestuj krevety s česnekem a vyndej je.', 'Orestuj kostičky mrkve a hrášek, odsuň je stranou a usmaž vejce.', 'Přidej rýži a na plném plameni ji 3 minuty opékej.', 'Vrať krevety, přidej sójovku a sezamový olej a posyp cibulkou.'] },
 
   { id: 's21', name: 'Těstoviny s krůtím masem, cuketou a parmazánem', cuisine: 'Italská', emoji: '🍝', protein: 'krůtí', time: 25, kcal: 600, p: 48, c: 64, f: 15, img: 'pasta ground turkey zucchini parmesan',
     ing: [['mlete-kruti', 350], ['testoviny', 180], ['cuketa', 1], ['cherry-rajcata', 200], ['cesnek', 2], ['bazalka', 1], ['parmazan', 25], ['olivovy-olej', 10]],
@@ -87,7 +87,7 @@ export const SEED = [
 
   { id: 's22', name: 'Thajský hovězí salát s rýží', cuisine: 'Thajská', emoji: '🥗', protein: 'hovězí', time: 25, kcal: 540, p: 44, c: 55, f: 15, img: 'thai beef salad',
     ing: [['hovezi-steak', 350], ['ryze-jasmin', 120], ['okurka', 1], ['cherry-rajcata', 150], ['cervena-cibule', 1], ['mata', 1], ['koriandr', 1], ['limetka', 2], ['rybi-omacka', 20], ['chilli', 1], ['med', 5]],
-    steps: ['Uvař rýži.', 'Steak opeč medium a nech ho odpočinout.', 'Na dresink smíchej limetku, rybí omáčku, med a nasekané chilli.', 'Nakrájej okurku, rajčata a cibuli a přidej bylinky.', 'Steak nakrájej na tenké plátky, promíchej se salátem a dresinkem a podávej s rýží.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).', 'Steak opeč medium a nech ho odpočinout.', 'Na dresink smíchej limetku, rybí omáčku, med a nasekané chilli.', 'Nakrájej okurku, rajčata a cibuli a přidej bylinky.', 'Steak nakrájej na tenké plátky, promíchej se salátem a dresinkem a podávej s rýží.'] },
 
   { id: 's23', name: 'Pečené brambory plněné tvarohem a kuřetem', cuisine: 'Česká (lehká)', emoji: '🥔', protein: 'kuře', time: 45, kcal: 560, p: 50, c: 55, f: 12, img: 'stuffed baked potato chicken',
     ing: [['brambory', 700], ['kureci-prsa', 300], ['tvaroh', 200], ['jarni-cibulka', 1], ['cesnek', 1], ['paprika-mleta', 1], ['cherry-rajcata', 150]],
@@ -95,11 +95,11 @@ export const SEED = [
 
   { id: 's24', name: 'Poke bowl s krevetami', cuisine: 'Havajská', emoji: '🥑', protein: 'krevety', time: 25, kcal: 590, p: 36, c: 66, f: 18, img: 'shrimp poke bowl',
     ing: [['krevety', 300], ['ryze-jasmin', 150], ['edamame', 100], ['avokado', 1], ['okurka', 1], ['mrkev', 80], ['zeli-cervene', 100], ['sojova-omacka', 30], ['ryzovy-ocet', 15], ['sezam', 5], ['sriracha', 10], ['jarni-cibulka', 1]],
-    steps: ['Uvař rýži a dochuť ji rýžovým octem.', 'Krevety orestuj 2–3 minuty a zakap lžící sójovky.', 'Edamame uvař, nakrájej avokádo, okurku a mrkev a zelí nakrájej na tenko.', 'Vše naskládej do misek na rýži.', 'Zakap sójovkou se srirachou a posyp sezamem a cibulkou.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody) a dochuť ji rýžovým octem.', 'Krevety orestuj 2–3 minuty a zakap lžící sójovky.', 'Edamame uvař, nakrájej avokádo, okurku a mrkev a zelí nakrájej na tenko.', 'Vše naskládej do misek na rýži.', 'Zakap sójovkou se srirachou a posyp sezamem a cibulkou.'] },
 
   { id: 's25', name: 'Gochujang kuře s rýží a brokolicí', cuisine: 'Korejská', emoji: '🔥', protein: 'kuře', time: 30, kcal: 580, p: 48, c: 64, f: 12, img: 'korean gochujang chicken rice',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 150], ['brokolice', 1], ['gochujang', 30], ['med', 15], ['sojova-omacka', 15], ['cesnek', 2], ['sezam', 5], ['jarni-cibulka', 1]],
-    steps: ['Uvař rýži a brokolici dej vařit do páry.', 'Kuře nakrájej na kostky a orestuj dozlatova.', 'Gochujang, med, sójovku a česnek rozmíchej se 2 lžícemi vody.', 'Glazuru vlij na kuře a minutu ji redukuj.', 'Podávej s rýží a brokolicí, posyp sezamem a cibulkou.'] },
+    steps: ['Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody). Brokolici dej vařit do páry.', 'Kuře nakrájej na kostky a orestuj dozlatova.', 'Gochujang, med, sójovku a česnek rozmíchej se 2 lžícemi vody.', 'Glazuru vlij na kuře a minutu ji redukuj.', 'Podávej s rýží a brokolicí, posyp sezamem a cibulkou.'] },
 
   { id: 's26', name: 'Kuřecí quinoa salát s fetou', cuisine: 'Středomořská', emoji: '🥗', protein: 'kuře', time: 25, kcal: 560, p: 50, c: 45, f: 19, img: 'chicken quinoa salad feta',
     ing: [['kureci-prsa', 350], ['quinoa', 140], ['okurka', 1], ['cherry-rajcata', 200], ['cervena-cibule', 1], ['feta', 60], ['spenat', 60], ['citron', 1], ['olivovy-olej', 15]],

@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = {
   pexelsKey: '',
   shops: ['Lidl', 'Tesco', 'Billa', 'Penny'],
   avoid: 'houby, žampiony, hřiby, shiitake, hlíva, mušle, slávky, kalamáry, chobotnice, sépie, hřebenatky, ústřice, krab, humr, langusta',
-  equipment: 'horkovzdušná fritéza (používat přednostně – méně tuku), trouba, sporák (pánev, wok, hrnec)',
+  equipment: 'horkovzdušná fritéza (používat přednostně – méně tuku), rýžovar (rýže vždy v rýžovaru, poměr 1 šálek rýže : 1,5 šálku vody), trouba, sporák (pánev, wok, hrnec)',
   likes: 'asijská kuchyně, brambory, těstoviny, steaky, kuřecí prsa, málo omáček, hodně bílkovin, snadné recepty z běžných surovin',
 };
 
@@ -36,6 +36,11 @@ function normalize(raw) {
   const s = { ...empty(), ...(raw || {}) };
   s.settings = { ...DEFAULT_SETTINGS, ...(raw?.settings || {}) };
   if (s.settings.geminiModel?.startsWith('gemini-2')) s.settings.geminiModel = 'auto';
+  if (s.settings.equipment && !/rýžovar/i.test(s.settings.equipment)) {
+    const rc = 'rýžovar (rýže vždy v rýžovaru, poměr 1 šálek rýže : 1,5 šálku vody)';
+    const e = s.settings.equipment.replace(/(fritéza[^,]*,)/, `$1 ${rc},`);
+    s.settings.equipment = e.includes('rýžovar') ? e : `${e}, ${rc}`;
+  }
   return s;
 }
 
