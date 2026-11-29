@@ -50,6 +50,30 @@ function push(k) {
 }
 function setRaw(k, v) { cache[k] = v; saveLocal(); push(k); }
 export function setDiarySync(m) { syncApi = m; }
+// Záloha: celý deník a tréninky; obnovení zapíše záznamy (a pošle je do cloudu)
+export const diaryDump = () => JSON.parse(JSON.stringify(cache));
+export function diaryRestore(obj) {
+  let n = 0;
+  for (const [k, v] of Object.entries(obj || {})) if (/^[^|]+\|\d{4}-\d{2}-\d{2}(\|[xw])?$/.test(k)) { setRaw(k, v); n++; }
+  ctx.rerenderIf('diary');
+  return n;
+}
+// Pro nákup: co se v deníku (obě osoby) za poslední 3 týdny jí nejčastěji – kupované věci, ne obědy z plánu
+export function frequentForShop(limit = 8) {
+  const today = ctx.todayISO(); const cnt = new Map();
+  for (const [k, list] of Object.entries(cache)) {
+    const d = k.split('|')[1];
+    if (k.split('|').length !== 2 || !Array.isArray(list) || d > today || d < shiftDay(today, -21)) continue;
+    for (const e of list) {
+      if (e.src === 'recipe') continue;
+      const name = String(e.name || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); // „Skyr (Pilos)“ → „Skyr“
+      if (!name) continue;
+      const key = nrm(name); const o = cnt.get(key) || { name, n: 0, days: new Set() };
+      o.n++; o.days.add(d); cnt.set(key, o);
+    }
+  }
+  return [...cnt.values()].filter((o) => o.days.size >= 3).sort((a, b) => b.days.size - a.days.size).slice(0, limit).map((o) => ({ name: o.name, days: o.days.size }));
+}
 // Po přihlášení: dopošli neodeslané a začni hlídat všechny měsíce, které jsou v tomto zařízení
 // (záznamy, které v cloudu úplně chybí, se při prvním načtení měsíce nahrají – viz ensureWatch).
 export function flushDiary() {
@@ -345,6 +369,27 @@ function suppHtml(p) {
     : `<div class="row">${list.length ? '' : SUPP_PRESETS.slice(0, 3).map((pr, i) => `<button class="chip small" data-action="d-supp-quick" data-i="${i}">+ ${esc(pr.name)}</button>`).join('')}<button class="chip small" data-action="d-supp-new">+ Jiný doplněk</button></div>`}
   </div>`;
 }
+// Týdenní průměr: dny se zápisem jídla za posledních 7 dní, které mají spočítané živiny
+function weekNutr(p) {
+  const days = [...Array(7)].map((_, i) => shiftDay(dv.date, -i)).filter((d) => entriesOf(p, d).length);
+  const done = days.filter((d) => { const x = extraOf(p, d); return x.nutr && x.nutr.sig === nutrSig(entriesOf(p, d)); });
+  const todo = days.filter((d) => !done.includes(d) && d !== dv.date);
+  const rows = NUTRIENTS.map((n) => {
+    const t = nutrientTarget(n, p);
+    const avg = done.length ? done.reduce((a, d) => { const x = extraOf(p, d); return a + (+x.nutr.v[n.k] || 0) + (suppTotals(p, x.suppSkip || {})[n.k] || 0); }, 0) / done.length : 0;
+    return { n, t, avg, pct: Math.round((avg / t) * 100) };
+  });
+  return { days, done, todo, rows };
+}
+function weekNutrHtml(p) {
+  const wk = weekNutr(p);
+  if (wk.days.length < 2) return '';
+  return `<div class="week-nutr"><h4>📅 Průměr za 7 dní <span class="muted small">· ${wk.done.length} ${wk.done.length === 1 ? 'den' : wk.done.length < 5 ? 'dny' : 'dní'} spočítáno</span></h4>
+    ${wk.done.length >= 2 ? `<div class="wn-grid">${wk.rows.map((r) => `<div class="${r.pct < 50 ? 'low' : r.pct < 80 ? 'mid' : 'ok'}"><span>${r.n.label}</span><b>${r.pct} %</b></div>`).join('')}</div>
+      <p class="muted small">Jeden den nevadí – důležitý je průměr. Červené = pod 50 % cíle, oranžové = pod 80 %.</p>` : '<p class="muted small">Průměr se ukáže od 2 spočítaných dnů.</p>'}
+    ${wk.todo.length ? `<button class="btn small ghost" data-action="d-nutr-week" ${dv.nutrBusy ? 'disabled' : ''}>${dv.nutrBusy ? '<span class="spin dark"></span> Počítám…' : `🔬 Spočítat i předchozí dny (${wk.todo.length})`}</button>` : ''}
+  </div>`;
+}
 function nutrHtml(p, list) {
   const { esc } = ctx;
   const { saved, fresh, supp, rows } = nutrState(p, list);
@@ -368,6 +413,7 @@ function nutrHtml(p, list) {
     ${saved && !fresh ? '<p class="muted small">Jídlo dne se od výpočtu změnilo.</p>' : ''}
     ${list.length ? `<button class="btn small ${saved ? 'ghost' : 'primary'}" data-action="d-nutr" ${g ? 'disabled' : ''}>${g ? '<span class="spin dark"></span> Počítám…' : saved ? '🔄 Přepočítat jídlo' : '🔬 Spočítat z dnešního jídla'}</button>` : '<p class="muted small">Až zapíšeš jídlo, spočítám z něj kyselinu listovou, jód, železo, vápník, omega-3, vitamin D a vlákninu.</p>'}
     ${dv.nutrErr ? `<p class="err">${esc(dv.nutrErr)}</p>` : ''}
+    ${weekNutrHtml(p)}
     ${suppHtml(p)}
     <p class="muted small">Jídlo = odhad AI, doplňky podle zadaného složení. Cíle: ${preg ? 'doporučení pro těhotné' : 'běžná denní doporučení'}. „💡 Co ještě sníst?“ navrhuje hlavně to, co chybí.</p>
   </section>`;
@@ -602,6 +648,16 @@ export function viewDiaryModal() {
     </div></div></div>`;
 }
 
+// Odhad živin jednoho dne přes AI a uložení ke dni (datum zachycené předem – uživatel mezitím může přepnout den)
+async function analyzeDay(p, date) {
+  const list = entriesOf(p, date); if (!list.length) return;
+  const sp = suppTotals(p, extraOf(p, date).suppSkip || {});
+  const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k),
+    targets: NUTRIENTS.map((n) => `${n.label} ${nutrientTarget(n, p)} ${n.unit}`).join(', '),
+    supps: NUTRIENTS.filter((n) => sp[n.k]).map((n) => `${n.label} ${fmtN(sp[n.k])} ${n.unit}`).join(', '), pregnant: pregWeekNow(p) != null });
+  setExtra(p, date, { ...extraOf(p, date), nutr: { sig: nutrSig(list), v } });
+}
+
 // ---------- akce ----------
 const newEntryId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 function addEntries(es) {
@@ -713,16 +769,16 @@ export async function diaryAction(a, el) {
       addEntries(its.map((x) => ({ id: newEntryId(), meal: x.meal, name: x.name, grams: x.grams, per100: x.grams ? { kcal: (x.kcal / x.grams) * 100, p: (x.p / x.grams) * 100, c: (x.c / x.grams) * 100, f: (x.f / x.grams) * 100 } : null, kcal: x.kcal, p: x.p, c: x.c, f: x.f, src: 'ai' })));
       toast(`📝 Přidáno ${its.length} položek (${Math.round(its.reduce((a, x) => a + x.kcal, 0))} kcal)`); closeAdd(); render(); return true;
     }
-    case 'd-nutr': {
-      const p = person(); const date = dv.date; const list = entriesOf(p, date); if (!list.length) return true;
+    case 'd-nutr-week': {
+      const p = person(); const todo = weekNutr(p).todo;
       dv.nutrBusy = true; dv.nutrErr = ''; render();
-      try {
-        const sp = suppTotals(p, extraOf(p, date).suppSkip || {});
-        const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k),
-          targets: NUTRIENTS.map((n) => `${n.label} ${nutrientTarget(n, p)} ${n.unit}`).join(', '),
-          supps: NUTRIENTS.filter((n) => sp[n.k]).map((n) => `${n.label} ${fmtN(sp[n.k])} ${n.unit}`).join(', '), pregnant: pregWeekNow(p) != null });
-        setExtra(p, date, { ...extraOf(p, date), nutr: { sig: nutrSig(list), v } });
-      } catch (e) { dv.nutrErr = e.message; }
+      try { for (const d of todo) await analyzeDay(p, d); } catch (e) { dv.nutrErr = e.message; }
+      dv.nutrBusy = false; render(); return true;
+    }
+    case 'd-nutr': {
+      const p = person(); if (!entriesOf(p, dv.date).length) return true;
+      dv.nutrBusy = true; dv.nutrErr = ''; render();
+      try { await analyzeDay(p, dv.date); } catch (e) { dv.nutrErr = e.message; }
       dv.nutrBusy = false; render(); return true;
     }
     case 'd-water': { const p = person(); const x = extraOf(p, dv.date); setExtra(p, dv.date, { ...x, water: Math.max(0, (+x.water || 0) + +el.dataset.v) }); render(); return true; }

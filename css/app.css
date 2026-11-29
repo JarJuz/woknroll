@@ -536,3 +536,11 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 .supp-row .toggle { flex: 1; min-width: 0; }
 .supp-form { margin-top: 8px; }
 .boost { color: var(--ok); font-weight: 600; }
+.week-nutr { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.week-nutr h4 { margin: 0 0 8px; }
+.wn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.wn-grid div { display: flex; justify-content: space-between; gap: 6px; background: var(--surface-2); border-radius: 10px; padding: 7px 10px; font-size: .82rem; border-left: 4px solid var(--ok); }
+.wn-grid div.mid { border-left-color: #D97706; }
+.wn-grid div.low { border-left-color: #DC2626; }
+.shop-freq { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.wn-grid b { white-space: nowrap; }

@@ -1,5 +1,6 @@
 // Obrazovka Nákup.
 import { CATEGORIES } from './catalog.js';
+import { frequentForShop } from './diary.js';
 import { S, customAsItems, dealsUpdated, esc, fmtAmount, fmtValid, groupBy, kc, num, pol, portionsText, shoppingList, unitLabel } from './core.js';
 
 export function viewShop() {
@@ -71,6 +72,11 @@ export function viewShop() {
     <div class="total"><span>Celkem</span><b>${kc(total)}</b><small>${onDeal} v akci${saving >= 1 ? ` · ušetříš ~${kc(saving)}` : ''}</small></div>
   </div>
   ${addForm}
+  ${(() => {
+    const have = new Set((S().customItems || []).map((c) => c.name.toLowerCase()));
+    const fr = frequentForShop().filter((f) => !have.has(f.name.toLowerCase()));
+    return fr.length ? `<div class="shop-freq"><span class="muted small">📒 Často jíte (z deníku):</span> ${fr.map((f) => `<button class="chip small" data-action="shop-freq" data-name="${esc(f.name)}" title="${f.days}× za poslední 3 týdny">+ ${esc(f.name)}</button>`).join('')}</div>` : '';
+  })()}
   <p class="muted small">Nákup ${portionsText()} · zbývá koupit <b>${left}</b> z ${buyItems.length} položek.
     ${upd ? `Akce z Kupi.cz, aktualizováno ${upd}. Ceny „~“ jsou odhad běžné ceny.` : 'Akce zatím nejsou stažené, ceny jsou jen odhad.'}
     🏠 = mám doma (příště se nebude nabízet).</p>

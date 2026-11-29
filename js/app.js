@@ -1,7 +1,8 @@
 // Ve formě – vstupní bod: vykreslení, obsluha tlačítek a událostí, synchronizace, aktualizace.
 import { update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal, suggestWorkout, translateSteps, estimateDay, canEatPregnant, analyzeNutrients } from './ai.js';
-import { initDiary, setDiarySync, flushDiary, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
+import { downloadBackup, readBackup, restoreBackup, autoPrune, docSize, DOC_LIMIT } from './backup.js';
+import { initDiary, setDiarySync, flushDiary, diaryDump, diaryRestore, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { VERSION } from './version.js';
 import { lunchKcal, pregWeekNow } from './nutrition.js';
 import { DAYS, QUICK_MIN, S, allRecipes, dealItems, deals, esc, fillWeek, filtered, getRecipe, isDoubleCook, listAsText, norm, num, pickRandom, setDay, shoppingList, tasteProfile, toast, todayISO, view, setRender, customAsItems } from './core.js';
@@ -90,6 +91,12 @@ document.addEventListener('click', async (e) => {
     }
     case 'timer-del': { const ti = timers.findIndex((t) => t.id === id); if (ti >= 0) timers.splice(ti, 1); updateTimers(); break; }
     case 'add-custom': addCustom(); break;
+    case 'shop-freq': update((s) => { s.customItems.push({ id: Date.now().toString(36), name: el.dataset.name, shop: 'Kdekoli' }); }); toast(`🛒 Přidáno: ${el.dataset.name}`); break;
+    case 'backup-dl': {
+      const r = await downloadBackup(diaryDump);
+      if (r === 'downloaded') toast('💾 Záloha stažená (složka Stažené soubory)'); else if (r === 'shared') toast('💾 Záloha připravená');
+      break;
+    }
     case 'check-update': {
       toast('Kontroluji…');
       try {
@@ -196,6 +203,7 @@ document.addEventListener('click', async (e) => {
         const st = S();
         const recipes = await generateRecipes({ settings: st.settings, count: g.count, ingredients: g.ing, cuisine: g.cuisine, existingNames: allRecipes().map((r) => r.name), dealItems: fromDeals ? dealItems() : [], taste: tasteProfile() });
         update((s) => { s.aiRecipes = [...recipes, ...s.aiRecipes]; });
+        autoPrune();
         view.aiOnly = false; view.q = ''; view.cuisine = ''; view.protein = '';
         toast(`Nové recepty: ${recipes.length} ${fromDeals ? '🏷️' : '✨'}`);
       } catch (err) { g.err = err.message; }
@@ -247,8 +255,18 @@ function addCustom() {
   update((s) => { s.customItems.push({ id: Date.now().toString(36), name, shop }); });
   setTimeout(() => document.getElementById('custom-name')?.focus(), 0);
 }
-document.addEventListener('change', (e) => {
+document.addEventListener('change', async (e) => {
   const el = e.target;
+  if (el.id === 'backup-file' && el.files?.[0]) {
+    try {
+      const data = await readBackup(el.files[0]);
+      const when = new Date(data.created).toLocaleString('cs-CZ');
+      if (confirm(`Obnovit zálohu z ${when}?\n\nRecepty, plán, nákup a nastavení se nahradí zálohou (na obou telefonech). Deník a tréninky ze zálohy se doplní.`)) {
+        const n = restoreBackup(data, diaryRestore); autoPrune(); toast(`✓ Záloha obnovena (${n} dní deníku a tréninků)`);
+      }
+    } catch (err) { toast(err.message); }
+    el.value = ''; return;
+  }
   if (el.closest?.('#modal-root, #main') && (el.id?.startsWith('d-') || el.id?.startsWith('t-') || el.dataset?.t)) { diaryChange(e); return; }
   if (el.id === 'double-toggle') { view.double = el.checked; return; }
   if (/^(psex|ppreg)-/.test(el.name || '')) { document.querySelector('#settings [type=submit]')?.click(); return; }
@@ -374,7 +392,7 @@ import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) 
 // seznam souborů appky (stejný jako offline paměť v sw.js – jediné místo, kde se udržuje)
 const APP_FILES = ['index.html', 'manifest.json', 'css/app.css', 'data/deals.json', 'icons/logo.svg',
   ...['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
-    'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'firebase-config'].map((m) => `js/${m}.js`)];
+    'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'backup', 'firebase-config'].map((m) => `js/${m}.js`)];
 async function checkUpdate() {
   if (view.cook || typing() || view.own.busy || view.gen.busy || view.adapt.busy) return; // při vaření, psaní a čekání na AI nerušit
   try {
@@ -389,6 +407,9 @@ async function checkUpdate() {
   } catch {}
 }
 checkUpdate();
+// Místo v cloudu: promazat staré nepoužívané recepty a upozornit, kdyby to nestačilo
+autoPrune();
+if (docSize() > DOC_LIMIT * 0.85) setTimeout(() => toast('⚠️ Místo v cloudu se plní – v Nastavení stáhni zálohu a smaž nepotřebné recepty.'), 1500);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker', e));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 

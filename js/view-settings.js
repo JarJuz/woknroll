@@ -3,6 +3,7 @@ import { update } from './store.js';
 import { VERSION } from './version.js';
 import { ACTIVITY, GOALS, LUNCH_SHARE, dailyKcal, lunchKcal, pregWeekNow, trimester } from './nutrition.js';
 import { S, esc, tasteProfile } from './core.js';
+import { DOC_LIMIT, docSize } from './backup.js';
 
 export function viewSettings() {
   const s = S().settings;
@@ -52,6 +53,18 @@ export function viewSettings() {
         return `<p class="muted">Učí se z hodnocení 👍👎, oblíbených ♥, uvařených jídel (tlačítko „Hotovo“ v režimu vaření), skrytých receptů a surovin, které nahrazujete ⇄. Gemini to dostává s každým požadavkem a losování týdne podle toho vybírá.</p>
           ${li('Chutná vám', t.liked)}${li('Oblíbené suroviny', t.likedIngredients)}${li('Nechutná / skryté', t.disliked)}${li('Často nahrazujete', t.replaced)}`;
       })()}
+    </fieldset>
+    <fieldset>
+      <legend>💾 Záloha a místo v cloudu</legend>
+      ${(() => {
+        const size = docSize(); const pct = Math.round((size / DOC_LIMIT) * 100);
+        return `<div class="mbar"><div class="mbar-top"><span>Recepty, plán, nákup, nastavení</span><span><b>${Math.max(1, Math.round(size / 1024))} kB</b> z 1 024 kB (${pct} %)</span></div>
+          <div class="mbar-track"><div class="mbar-fill ${pct > 85 ? 'low' : pct > 65 ? 'mid' : ''}" style="width:${Math.min(100, pct)}%"></div></div></div>
+          <p class="muted small">Staré nepoužívané recepty z AI se mažou samy (oblíbené, hodnocené, uvařené a naplánované zůstávají vždy, ostatních nejnovějších ${120}). Deník a tréninky mají místo zvlášť pro každý měsíc.</p>`;
+      })()}
+      <div class="row"><button type="button" class="btn" data-action="backup-dl">⬇️ Stáhnout zálohu</button>
+        <label class="btn ghost">⬆️ Obnovit ze zálohy<input type="file" id="backup-file" accept="application/json,.json" hidden></label></div>
+      <p class="muted small">Záloha je jeden soubor se vším (recepty, plán, nákup, profily, deník, tréninky, váha) – bez Gemini klíče. Na iPhonu zvol „Uložit do Souborů“ → iCloud.</p>
     </fieldset>
     <p class="version-line">Ve formě · <b>verze ${VERSION.n}</b> · ${new Date(VERSION.date.replace(' ', 'T')).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
       <button type="button" class="btn ghost small" data-action="check-update">🔄 Zkontrolovat aktualizaci</button></p>

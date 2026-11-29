@@ -3,11 +3,11 @@
 // - knihovna Firebase (verzovaná URL): z uložené kopie
 // - fotky jídel: z uložené kopie, na pozadí se obnoví
 // Firestore, Gemini a vyhledávání fotek jdou mimo service worker (Firestore má vlastní offline paměť).
-const APP = 'woknroll-app-v14';
+const APP = 'woknroll-app-v15';
 const IMG = 'woknroll-img-v1';
 const FB = 'https://www.gstatic.com/firebasejs/13.3.0/';
 const MODULES = ['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
-  'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'firebase-config'];
+  'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'backup', 'firebase-config'];
 const PRECACHE = [
   './', 'index.html', 'manifest.json', 'css/app.css', 'data/deals.json',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/logo.svg',
