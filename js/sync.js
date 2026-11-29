@@ -1,13 +1,16 @@
 // Synchronizace přes Firebase: přihlášení Googlem + jeden sdílený dokument ve Firestore.
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut as fbSignOut } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js';
-import { getFirestore, doc, onSnapshot, setDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, onSnapshot, setDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js';
 import { firebaseConfig, HOUSEHOLD_DOC } from './firebase-config.js';
 import { getState, setPushHook, applyRemote, SYNC_KEYS } from './store.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Offline paměť: data jsou dostupná bez signálu a změny se odešlou po připojení.
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch { db = initializeFirestore(app, {}); }
 const ref = doc(db, ...HOUSEHOLD_DOC.split('/'));
 
 export const sync = { status: 'off', user: null, msg: '' };
@@ -22,7 +25,7 @@ const set = (status, msg = '') => { sync.status = status; sync.msg = msg; notify
 function flush() {
   const changes = pending; pending = {};
   if (!ready || !Object.keys(changes).length) return;
-  set('saving');
+  set(navigator.onLine ? 'saving' : 'offline');
   updateDoc(ref, changes).then(() => set('ok')).catch((e) => set('error', e.code === 'permission-denied' ? 'Tento účet nemá přístup.' : e.message));
 }
 
@@ -43,6 +46,7 @@ export function initSync(onChange) {
     set('loading');
     unsub = onSnapshot(ref, (snap) => {
       if (snap.metadata.hasPendingWrites) return; // náš vlastní rozepsaný zápis
+      if (!snap.exists() && snap.metadata.fromCache) return; // bez signálu nevíme, jestli dokument v cloudu je – počkáme
       if (!snap.exists()) {
         // první zařízení: nahraj do cloudu, co je v něm teď
         const s = getState();
@@ -52,7 +56,7 @@ export function initSync(onChange) {
       }
       ready = true;
       applyRemote(snap.data());
-      set('ok');
+      set(snap.metadata.fromCache && !navigator.onLine ? 'offline' : 'ok');
     }, (e) => set('error', e.code === 'permission-denied' ? `Účet ${user.email} nemá přístup.` : e.message));
   });
 }
@@ -68,3 +72,6 @@ export async function signIn() {
   }
 }
 export const signOut = () => fbSignOut(auth);
+
+window.addEventListener('online', () => { if (sync.user) set(sync.status === 'offline' ? 'ok' : sync.status); });
+window.addEventListener('offline', () => { if (sync.user) set('offline'); });

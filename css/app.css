@@ -253,3 +253,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
   .toolbar .row { gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
   .toolbar .row .btn { padding: 7px 11px; font-size: .85rem; white-space: nowrap; }
 }
+
+/* vlastní recept, úprava receptu */
+.gen.own { margin-top: 10px; }
+.own-form { display: grid; gap: 10px; padding: 0 18px 18px; }
+.own-form textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
+.own-form .btn { justify-self: start; }
+.ing-right { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.icon.subst { width: 26px; height: 26px; font-size: .8rem; opacity: .7; }
+.icon.subst:hover { opacity: 1; }
+.adapt { display: flex; gap: 6px; margin-top: 12px; }
+.adapt input { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.spin.dark { border-color: rgba(0,0,0,.15); border-top-color: var(--accent); }

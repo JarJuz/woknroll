@@ -1,11 +1,83 @@
 import { CATALOG, CATEGORIES, PROTEINS } from './catalog.js';
 
-// ---------- Gemini: generování nových receptů ----------
+// ---------- Gemini: společné části ----------
 export const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
-export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], liked = [], disliked = [] }) {
-  if (!settings.geminiKey) throw new Error('Chybí Gemini API klíč (Nastavení).');
 
-  const catalogList = Object.values(CATALOG).map((c) => `${c.id} = ${c.name} [${c.unit}]`).join('\n');
+const catalogBlock = () => `Katalog (id = název [jednotka]):
+${Object.values(CATALOG).map((c) => `${c.id} = ${c.name} [${c.unit}]`).join('\n')}
+
+Kategorie: ${Object.keys(CATEGORIES).join(', ')}
+Protein (hlavní zdroj): ${PROTEINS.join(', ')}`;
+
+const RECIPE_SCHEMA = `{"name":"","cuisine":"","emoji":"jedno emoji","protein":"","time":minuty,"kcal":na porci,"p":bílkoviny g,"c":sacharidy g,"f":tuky g,
+"img":"krátký anglický popis jídla pro hledání fotky",
+"ingredients":[{"catalogId":"id nebo null","name":"","amount":číslo,"unit":"g|ml|ks","category":"jedna z kategorií"}],
+"steps":["krok 1","krok 2"]}`;
+
+const unitRules = (portions) => `- Vše česky. Množství ingrediencí pro ${portions} porce v gramech (g), mililitrech (ml) nebo kusech (ks). Koření v kusech = lžičky.
+- Pokud ingredience odpovídá položce z katalogu, vyplň catalogId (a použij jeho jednotku), jinak catalogId = null.`;
+
+// Zkoušíme modely postupně: přetížený (503), zrušený (404) nebo vyčerpaný (429) přeskočíme.
+async function callGemini(settings, prompt, temperature = 1.0) {
+  if (!settings.geminiKey) throw new Error('Chybí Gemini API klíč (Nastavení).');
+  if (!navigator.onLine) throw new Error('Jsi offline – Gemini potřebuje internet.');
+  const models = [...new Set([settings.geminiModel, ...FALLBACK_MODELS].filter((m) => m && m !== 'auto'))];
+  let data, lastErr = '';
+  for (const model of models) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature },
+        }),
+      });
+      if (res.ok) { data = await res.json(); break; }
+      const t = await res.text();
+      if (res.status === 400 || res.status === 403) throw new Error(`Gemini odmítl klíč (${res.status}). Zkontroluj ho v Nastavení.`);
+      lastErr = res.status === 429 ? 'vyčerpaný bezplatný limit, zkus to za chvíli' : `${model}: ${res.status} ${t.slice(0, 120)}`;
+    } catch (e) {
+      if (e.message.startsWith('Gemini odmítl')) throw e;
+      lastErr = e.name === 'AbortError' ? `${model} neodpověděl včas` : e.message;
+    } finally { clearTimeout(timer); }
+  }
+  if (!data) throw new Error(`Gemini teď nejde použít: ${lastErr}`);
+  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+  try { return JSON.parse(text); } catch { throw new Error('Gemini vrátil nečitelnou odpověď, zkus znovu.'); }
+}
+
+function normalizeRecipe(r, settings, id, source) {
+  return {
+    id, source,
+    name: String(r.name || 'Recept'),
+    cuisine: String(r.cuisine || ''),
+    emoji: r.emoji || '🍽️',
+    protein: PROTEINS.includes(r.protein) ? r.protein : 'vege',
+    time: +r.time || 30, kcal: +r.kcal || 0, p: +r.p || 0, c: +r.c || 0, f: +r.f || 0,
+    img: r.img || r.name,
+    servings: settings.portions,
+    ingredients: (r.ingredients || []).map((x) => {
+      const cat = CATALOG[x.catalogId];
+      return {
+        catalogId: cat ? cat.id : null,
+        name: cat ? cat.name : String(x.name || ''),
+        amount: +x.amount || 0,
+        unit: cat ? cat.unit : (x.unit || 'ks'),
+        label: cat ? cat.label : (x.unit || 'ks'),
+        category: cat ? cat.cat : (CATEGORIES[x.category] ? x.category : 'konzervy'),
+      };
+    }),
+    steps: (r.steps || []).map(String),
+  };
+}
+const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+// ---------- Gemini: generování nových receptů ----------
+export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], liked = [], disliked = [] }) {
   const prompt = `Jsi kuchař a výživový poradce. Vymysli ${count} NOVÝCH receptů na OBĚD pro ${settings.portions} osoby.
 
 Pravidla:
@@ -23,80 +95,65 @@ ${liked.length ? `- Tato jídla nám chutnala, inspiruj se jejich stylem: ${like
 ${disliked.length ? `- Tato jídla nám nechutnala, vyhni se podobným: ${disliked.slice(0, 15).join('; ')}.` : ''}
 ${cuisine ? `- Kuchyně: ${cuisine}.` : '- Střídej kuchyně z celého světa (asijské častěji).'}
 - Nesmí se opakovat tato jídla: ${existingNames.slice(-80).join('; ') || '(zatím žádná)'}.
-- Vše česky. Množství ingrediencí pro ${settings.portions} porce v gramech (g), mililitrech (ml) nebo kusech (ks). Koření v kusech = lžičky.
-- Pokud ingredience odpovídá položce z katalogu, vyplň catalogId (a použij jeho jednotku), jinak catalogId = null.
+${unitRules(settings.portions)}
 
-Katalog (id = název [jednotka]):
-${catalogList}
-
-Kategorie: ${Object.keys(CATEGORIES).join(', ')}
-Protein (hlavní zdroj): ${PROTEINS.join(', ')}
+${catalogBlock()}
 
 Vrať POUZE JSON pole objektů:
-[{"name":"","cuisine":"","emoji":"jedno emoji","protein":"","time":minuty,"kcal":na porci,"p":bílkoviny g,"c":sacharidy g,"f":tuky g,
-"img":"krátký anglický popis jídla pro hledání fotky",
-"ingredients":[{"catalogId":"id nebo null","name":"","amount":číslo,"unit":"g|ml|ks","category":"jedna z kategorií"}],
-"steps":["krok 1","krok 2"]}]`;
+[${RECIPE_SCHEMA}]`;
 
-  // Zkoušíme modely postupně: přetížený (503), zrušený (404) nebo vyčerpaný (429) přeskočíme.
-  const models = [...new Set([settings.geminiModel, ...FALLBACK_MODELS].filter((m) => m && m !== 'auto'))];
-  let data, lastErr = '';
-  for (const model of models) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 60000);
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 1.0 },
-        }),
-      });
-      if (res.ok) { data = await res.json(); break; }
-      const t = await res.text();
-      if (res.status === 400 || res.status === 403) throw new Error(`Gemini odmítl klíč (${res.status}). Zkontroluj ho v Nastavení.`);
-      lastErr = res.status === 429 ? 'vyčerpaný bezplatný limit, zkus to za chvíli' : `${model}: ${res.status} ${t.slice(0, 120)}`;
-    } catch (e) {
-      if (e.message.startsWith('Gemini odmítl')) throw e;
-      lastErr = e.name === 'AbortError' ? `${model} neodpověděl včas` : e.message;
-    } finally { clearTimeout(timer); }
-  }
-  if (!data) throw new Error(`Gemini teď nejde použít: ${lastErr}`);
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
-  let arr;
-  try { arr = JSON.parse(text); } catch { throw new Error('Gemini vrátil nečitelnou odpověď, zkus znovu.'); }
+  let arr = await callGemini(settings, prompt, 1.0);
   if (!Array.isArray(arr)) arr = [arr];
-
   const avoid = settings.avoid.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-  const stamp = Date.now().toString(36);
   return arr
-    .map((r, i) => ({
-      id: `ai-${stamp}-${i}`,
-      source: 'ai',
-      name: String(r.name || 'Recept'),
-      cuisine: String(r.cuisine || ''),
-      emoji: r.emoji || '🍽️',
-      protein: PROTEINS.includes(r.protein) ? r.protein : 'vege',
-      time: +r.time || 30, kcal: +r.kcal || 0, p: +r.p || 0, c: +r.c || 0, f: +r.f || 0,
-      img: r.img || r.name,
-      servings: settings.portions,
-      ingredients: (r.ingredients || []).map((x) => {
-        const cat = CATALOG[x.catalogId];
-        return {
-          catalogId: cat ? cat.id : null,
-          name: cat ? cat.name : String(x.name || ''),
-          amount: +x.amount || 0,
-          unit: cat ? cat.unit : (x.unit || 'ks'),
-          label: cat ? cat.label : (x.unit || 'ks'),
-          category: cat ? cat.cat : (CATEGORIES[x.category] ? x.category : 'konzervy'),
-        };
-      }),
-      steps: (r.steps || []).map(String),
-    }))
+    .map((r) => normalizeRecipe(r, settings, newId('ai'), 'ai'))
     // pojistka: vyhoď recepty se zakázanou surovinou
     .filter((r) => !avoid.some((a) => (r.name + ' ' + r.ingredients.map((i) => i.name).join(' ')).toLowerCase().includes(a)));
+}
+
+// ---------- Gemini: vlastní recept z vloženého textu ----------
+export async function parseRecipe({ settings, text }) {
+  const prompt = `Převeď tento recept (text zkopírovaný z webu, poznámek apod.) do strukturované podoby.
+- Zachovej jídlo i postup, jen ho přehledně rozděl do kroků. Nic si nevymýšlej navíc.
+- Přepočítej množství na ${settings.portions} porce. Chybějící údaje (čas, makra na porci, kuchyni, emoji) rozumně odhadni.
+${unitRules(settings.portions)}
+
+${catalogBlock()}
+
+RECEPT:
+"""
+${text.slice(0, 12000)}
+"""
+
+Vrať POUZE jeden JSON objekt:
+${RECIPE_SCHEMA}`;
+  const r = await callGemini(settings, prompt, 0.2);
+  return normalizeRecipe(Array.isArray(r) ? r[0] : r, settings, newId('own'), 'own');
+}
+
+// ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------
+export async function adaptRecipe({ settings, recipe, instruction }) {
+  const src = {
+    name: recipe.name, cuisine: recipe.cuisine, emoji: recipe.emoji, protein: recipe.protein, time: recipe.time,
+    kcal: recipe.kcal, p: recipe.p, c: recipe.c, f: recipe.f, img: recipe.img,
+    ingredients: recipe.ingredients.map((i) => ({ catalogId: i.catalogId, name: i.name, amount: Math.round(i.amount * settings.portions / (recipe.servings || 2)), unit: i.unit, category: i.category })),
+    steps: recipe.steps,
+  };
+  const prompt = `Uprav tento recept podle přání: „${instruction}“.
+- Změň jen to, co je potřeba (suroviny, množství, kroky postupu, případně název). Zbytek nech stejný.
+- Dodrž FIT styl a nikdy nepoužívej: ${settings.avoid}.
+- Náhrada musí být běžně dostupná v českém supermarketu. Přepočítej makra na porci.
+${unitRules(settings.portions)}
+
+${catalogBlock()}
+
+PŮVODNÍ RECEPT (JSON):
+${JSON.stringify(src)}
+
+Vrať POUZE jeden JSON objekt upraveného receptu:
+${RECIPE_SCHEMA}`;
+  const r = await callGemini(settings, prompt, 0.4);
+  return normalizeRecipe(Array.isArray(r) ? r[0] : r, settings, newId('ai'), recipe.source === 'own' ? 'own' : 'ai');
 }
 
 // ---------- Fotky jídel ----------

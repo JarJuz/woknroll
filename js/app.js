@@ -1,7 +1,7 @@
 import { CATALOG, CATEGORIES, PROTEINS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, fetchImage } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, fetchImage } from './ai.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
@@ -30,7 +30,7 @@ const S = () => getState();
 const allRecipes = () => [...S().aiRecipes, ...seedRecipes];
 const getRecipe = (id) => allRecipes().find((r) => r.id === id);
 
-const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
+const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, own: { open: false, busy: false, err: '', text: '' }, adapt: { busy: false, err: '' }, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -210,6 +210,8 @@ function shoppingList() {
 }
 const customAsItems = () => (S().customItems || []).map((c) => ({ key: 'c:' + c.id, customId: c.id, name: c.name, shop: c.shop || 'Kdekoli', category: 'vlastni', custom: true, price: null, saving: 0, offers: [] }));
 function listAsText(items) {
+  const order = [...Object.keys(CATEGORIES), 'vlastni'];
+  items = [...items].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name, 'cs'));
   const byShop = groupBy(items.filter((i) => !S().checked[i.key] && !i.home), (i) => (i.category === 'spiz' ? 'SPÍŽ (zkontroluj doma)' : i.shop));
   return Object.entries(byShop).map(([shop, its]) => `${shop.toUpperCase()}\n` + its.map((i) => i.custom ? `☐ ${i.name}` :
     `☐ ${i.name} – ${fmtAmount(i.buy, i.unit, i.label)}${i.deal ? ` · AKCE ${num(i.deal.price)} Kč/${unitLabel(i.unit)} (${i.deal.title}${i.deal.note ? ', ' + i.deal.note : ''}) ${fmtValid(i.deal)}` : ''}`).join('\n')).join('\n\n');
@@ -222,7 +224,7 @@ function recipeCard(r) {
   return `<article class="card" data-action="open" data-id="${r.id}">
     ${thumb(r)}
     <button class="fav ${fav ? 'on' : ''}" data-action="fav" data-id="${r.id}" title="Oblíbené">${fav ? '♥' : '♡'}</button>
-    ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : ''}
+    ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : r.source === 'own' ? '<span class="ai-badge">📝 Vlastní</span>' : ''}
     <div class="card-body">
       <div class="meta">${esc(r.cuisine)} · ${r.time} min${S().ratings[r.id] === 1 ? ' · 👍' : S().ratings[r.id] === -1 ? ' · 👎' : ''}</div>
       <h3>${esc(r.name)}</h3>
@@ -248,6 +250,14 @@ function viewRecipes() {
         <button class="btn" data-action="generate" data-deals="1" ${g.busy || !dealItems().length ? 'disabled' : ''} title="Recepty ze surovin, které jsou tento týden v akci">🏷️ Z akcí (${dealItems().length})</button>
       </div>
       ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
+    </div>` : ''}
+  </section>
+  <section class="gen own ${view.own.open ? 'open' : ''}">
+    <button class="gen-toggle" data-action="own-toggle"><span>📝 Přidat vlastní recept</span><span class="muted">vlož text, Gemini ho zpracuje</span></button>
+    ${view.own.open ? `<div class="own-form">
+      <textarea id="own-text" rows="7" placeholder="Sem vlož recept – zkopírovaný text z webu, z poznámek nebo ho napiš vlastními slovy (suroviny + postup).">${esc(view.own.text)}</textarea>
+      <button class="btn primary" data-action="own-parse" ${view.own.busy ? 'disabled' : ''}>${view.own.busy ? '<span class="spin"></span> Zpracovávám…' : 'Uložit recept'}</button>
+      ${view.own.err ? `<p class="err">${esc(view.own.err)}</p>` : ''}
     </div>` : ''}
   </section>
   <div class="filters">
@@ -324,7 +334,7 @@ function viewShop() {
   const onDeal = priced.filter((i) => i.deal).length;
   const left = buyItems.filter((i) => !st.checked[i.key]).length;
   const u = (i) => unitLabel(i.unit);
-  const CATS = { vlastni: 'Vlastní položky', ...CATEGORIES };
+  const CATS = { ...CATEGORIES, vlastni: 'Vlastní položky' };
   const row = (i) => {
     if (i.custom) return `<li class="custom ${st.checked[i.key] ? 'done' : ''}">
       <label class="check"><input type="checkbox" data-action="check" data-key="${esc(i.key)}" ${st.checked[i.key] ? 'checked' : ''}><span class="iname">${esc(i.name)}</span></label>
@@ -417,7 +427,7 @@ function viewModal() {
     ${thumb(r, 'hero')}
     ${imgOf(r)?.credit ? `<div class="credit">Foto: <a href="${esc(imgOf(r).link || '#')}" target="_blank" rel="noopener">${esc(imgOf(r).credit)}</a> · ilustrační <button class="link" data-action="reimg" data-id="${r.id}">jiná fotka</button></div>` : ''}
     <div class="modal-body">
-      <div class="meta">${esc(r.cuisine)} · ${r.time} min · ${r.source === 'ai' ? '✨ vymyšleno AI' : 'základní recept'}</div>
+      <div class="meta">${esc(r.cuisine)} · ${r.time} min · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
       <h2>${r.emoji} ${esc(r.name)}</h2>
       <div class="macro-row">
         <div><b>${r.kcal}</b><span>kcal</span></div><div><b>${r.p} g</b><span>bílkoviny</span></div>
@@ -427,7 +437,13 @@ function viewModal() {
       <button class="btn primary big wide" data-action="cook" data-id="${r.id}">👨‍🍳 Začít vařit</button>
       <div class="cols">
         <div><h3>Suroviny <span class="muted">(${st.settings.portions} porce)</span></h3>
-          <ul class="ing">${r.ingredients.map((i) => `<li><span>${esc(i.name)}</span><span>${fmtAmount(i.amount * factor, i.unit, i.label)}</span></li>`).join('')}</ul></div>
+          <ul class="ing">${r.ingredients.map((i, idx) => `<li><span>${esc(i.name)}</span><span class="ing-right">${fmtAmount(i.amount * factor, i.unit, i.label)}<button class="icon small subst" title="Nemám / nechci – nahradit" data-action="subst" data-id="${r.id}" data-i="${idx}" ${view.adapt.busy ? 'disabled' : ''}>⇄</button></span></li>`).join('')}</ul>
+          <div class="adapt">
+            <input id="adapt-text" placeholder="Upravit recept… (např. bez rýže, s bramborami)" ${view.adapt.busy ? 'disabled' : ''}>
+            <button class="btn" data-action="adapt" data-id="${r.id}" ${view.adapt.busy ? 'disabled' : ''}>${view.adapt.busy ? '<span class="spin dark"></span>' : '✏️ Upravit'}</button>
+          </div>
+          ${view.adapt.err ? `<p class="err">${esc(view.adapt.err)}</p>` : ''}
+          ${view.adapt.busy ? '<p class="muted small">Gemini upravuje recept…</p>' : ''}</div>
         <div><h3>Postup</h3><ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
       </div>
       <h3>Přidat do plánu</h3>
@@ -442,7 +458,7 @@ function viewModal() {
       <div class="row modal-actions">
         <button class="btn" data-action="fav" data-id="${r.id}">${fav ? '♥ V oblíbených' : '♡ Do oblíbených'}</button>
         <button class="btn ghost" data-action="hide" data-id="${r.id}">🚫 Tohle nechci</button>
-        ${r.source === 'ai' ? `<button class="btn ghost" data-action="delete" data-id="${r.id}">🗑 Smazat</button>` : ''}
+        ${r.source !== 'seed' ? `<button class="btn ghost" data-action="delete" data-id="${r.id}">🗑 Smazat</button>` : ''}
       </div>
     </div></div></div>`;
 }
@@ -583,6 +599,32 @@ document.addEventListener('click', async (e) => {
     }
     case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); document.getElementById('cook-timers').innerHTML = timersHtml(); break;
     case 'add-custom': addCustom(); break;
+    case 'own-toggle': view.own.open = !view.own.open; render(); break;
+    case 'own-parse': {
+      const o = view.own;
+      o.text = document.getElementById('own-text').value.trim();
+      if (o.text.length < 20) { o.err = 'Vlož prosím celý recept (suroviny a postup).'; render(); break; }
+      o.busy = true; o.err = ''; render();
+      try {
+        const rec = await parseRecipe({ settings: S().settings, text: o.text });
+        update((s) => { s.aiRecipes = [rec, ...s.aiRecipes]; });
+        o.text = ''; o.open = false; view.modal = rec.id; toast('Recept uložen 📝');
+      } catch (err) { o.err = err.message; }
+      o.busy = false; render();
+      break;
+    }
+    case 'subst': {
+      const r = getRecipe(id);
+      const ing = r.ingredients[+el.dataset.i];
+      await doAdapt(r, `Nemám / nechci surovinu „${ing.name}“. Nahraď ji něčím vhodným a běžně dostupným (případně ji vynech, pokud není potřeba).`);
+      break;
+    }
+    case 'adapt': {
+      const text = document.getElementById('adapt-text').value.trim();
+      if (!text) { document.getElementById('adapt-text').focus(); break; }
+      await doAdapt(getRecipe(id), text);
+      break;
+    }
     case 'del-custom': update((s) => { s.customItems = s.customItems.filter((c) => c.id !== id); delete s.checked['c:' + id]; }); break;
     case 'home': update((s) => { const k = el.dataset.key; if (s.atHome[k]) delete s.atHome[k]; else s.atHome[k] = true; }); break;
     case 'toggle': view[el.dataset.k] = !view[el.dataset.k]; render(); break;
@@ -600,7 +642,7 @@ document.addEventListener('click', async (e) => {
     case 'uncheck': update((s) => { s.customItems = s.customItems.filter((c) => !s.checked['c:' + c.id]); s.checked = {}; }); break;
     case 'reset-shops': update((s) => { s.shopOverride = {}; }); toast('Vše přiřazeno k nejlevnějším obchodům'); break;
     case 'copy':
-      try { await navigator.clipboard.writeText(listAsText(shoppingList())); toast('Zkopírováno. Vlož si to do Poznámek nebo pošli zprávou.'); }
+      try { await navigator.clipboard.writeText(listAsText([...shoppingList(), ...customAsItems()])); toast('Zkopírováno. Vlož si to do Poznámek nebo pošli zprávou.'); }
       catch { toast('Kopírování se nepovedlo'); }
       break;
     case 'gen-toggle': view.gen.open = !view.gen.open; render(); break;
@@ -623,6 +665,25 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// Upravený recept: u vlastních/AI receptů nahradí původní, u základních vznikne nová varianta.
+// V plánu se původní recept vymění za upravený.
+async function doAdapt(r, instruction) {
+  view.adapt = { busy: true, err: '' }; render();
+  try {
+    const n = await adaptRecipe({ settings: S().settings, recipe: r, instruction });
+    update((s) => {
+      const i = s.aiRecipes.findIndex((x) => x.id === r.id);
+      if (r.source !== 'seed' && i >= 0) s.aiRecipes[i] = n; else s.aiRecipes.unshift(n);
+      s.plan = s.plan.map((x) => (x === r.id ? n.id : x));
+      if (s.plan.includes(n.id)) s.lastPlanned[n.id] = todayISO();
+      if (s.ratings[r.id]) s.ratings[n.id] = s.ratings[r.id];
+      if (s.favs.includes(r.id)) s.favs.push(n.id);
+    });
+    view.modal = n.id;
+    toast('Recept upraven ✏️');
+  } catch (e) { view.adapt.err = e.message; }
+  view.adapt.busy = false; render();
+}
 function addCustom() {
   const inp = document.getElementById('custom-name');
   const name = inp?.value.trim();
@@ -656,6 +717,7 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'custom-name') { e.preventDefault(); addCustom(); }
+  if (e.key === 'Enter' && e.target.id === 'adapt-text') { e.preventDefault(); document.querySelector('[data-action=adapt]')?.click(); }
   if (e.key === 'Escape' && view.cook) { view.cook = null; setWakeLock(false); render(); }
   else if (e.key === 'Escape' && view.modal) { view.modal = null; render(); }
 });
@@ -666,8 +728,8 @@ function renderSync(st) {
   const el = document.getElementById('sync');
   if (!el) return;
   if (!st || st.status === 'off') { el.innerHTML = `<button class="btn small" data-action="signin">☁️ Přihlásit a sdílet</button>`; return; }
-  const icon = { loading: '⏳', saving: '↻', ok: '✓', error: '⚠️' }[st.status] || '';
-  const tip = st.status === 'error' ? st.msg : st.status === 'ok' ? `Synchronizováno · ${st.user?.email}` : 'Synchronizuji…';
+  const icon = { loading: '⏳', saving: '↻', ok: '✓', error: '⚠️', offline: '📴' }[st.status] || '';
+  const tip = st.status === 'error' ? st.msg : st.status === 'ok' ? `Synchronizováno · ${st.user?.email}` : st.status === 'offline' ? 'Offline – změny se uloží a odešlou po připojení' : 'Synchronizuji…';
   el.innerHTML = `<button class="sync-pill ${st.status}" data-action="signout" title="${esc(tip)} (klikni pro odhlášení)">
     ${st.user?.photo ? `<img src="${esc(st.user.photo)}" alt="" referrerpolicy="no-referrer">` : '👤'}<span>${icon}</span></button>
     ${st.status === 'error' ? `<span class="sync-err">${esc(st.msg)}</span>` : ''}`;
@@ -694,6 +756,7 @@ async function checkUpdate() {
   } catch {}
 }
 checkUpdate();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker', e));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 render();

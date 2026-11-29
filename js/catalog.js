@@ -1,11 +1,12 @@
 // Katalog surovin: id -> [název, jednotka pro cenu ('g' | 'ml' | 'ks'), průměrná cena (Kč za kg/l nebo za kus), kategorie, popisek jednotky]
 // Ceny jsou orientační průměr; akční ceny přepíše data/deals.json.
 
+// Pořadí = typická trasa supermarketem: ovoce a zelenina u vchodu → maso → mléčné → trvanlivé → mražené.
 export const CATEGORIES = {
+  zelenina: 'Ovoce, zelenina, bylinky',
   maso: 'Maso a ryby',
-  zelenina: 'Zelenina, ovoce, bylinky',
-  prilohy: 'Přílohy',
   mlecne: 'Mléčné a vejce',
+  prilohy: 'Rýže, těstoviny, obiloviny',
   konzervy: 'Trvanlivé a mražené',
   spiz: 'Spíž (zkontroluj doma)',
 };
@@ -38,8 +39,8 @@ const C = {
   'nudle-celozrnne': ['Celozrnné nudle (soba/ramen)', 'g', 140, 'prilohy'],
   'spagety-celozrnne': ['Celozrnné špagety', 'g', 70, 'prilohy'],
   'testoviny': ['Těstoviny penne/fusilli', 'g', 50, 'prilohy'],
-  'brambory': ['Brambory', 'g', 25, 'prilohy'],
-  'bataty': ['Batáty', 'g', 60, 'prilohy'],
+  'brambory': ['Brambory', 'g', 25, 'zelenina'],
+  'bataty': ['Batáty', 'g', 60, 'zelenina'],
   'bulgur': ['Bulgur', 'g', 70, 'prilohy'],
   'quinoa': ['Quinoa', 'g', 180, 'prilohy'],
 
