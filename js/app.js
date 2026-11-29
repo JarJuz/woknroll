@@ -1008,8 +1008,8 @@ document.addEventListener('submit', (e) => {
         name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, sex,
         age: +f.get(`page-${i}`) || p.age, height: +f.get(`ph-${i}`) || p.height, weight: +f.get(`pw-${i}`) || p.weight,
         activity: +f.get(`pact-${i}`) || p.activity, goal: f.get(`pgoal-${i}`) || p.goal,
-        preg, pregWeek: preg ? (wk || pregWeekNow(p) || 6) : undefined, pregDate: preg ? todayISO() : undefined,
-        lunchKcal: +f.get(`plunch-${i}`) || undefined,
+        preg, ...(preg ? { pregWeek: wk || pregWeekNow(p) || 6, pregDate: todayISO() } : {}),
+        ...(+f.get(`plunch-${i}`) ? { lunchKcal: +f.get(`plunch-${i}`) } : {}),
       };
     });
     const portions = people.length;
@@ -1060,9 +1060,12 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- synchronizace (Firebase) ----------
 let syncApi = null;
+let lastSyncErr = '';
 function renderSync(st) {
   const el = document.getElementById('sync');
   if (!el) return;
+  if (st?.status === 'error' && st.msg !== lastSyncErr) toast(`⚠️ Neuloženo do cloudu: ${st.msg}`);
+  lastSyncErr = st?.status === 'error' ? st.msg : '';
   if (!st || st.status === 'off') { el.innerHTML = `<button class="btn small" data-action="signin">☁️ Přihlásit a sdílet</button>`; return; }
   const icon = { loading: '⏳', saving: '↻', ok: '✓', error: '⚠️', offline: '📴' }[st.status] || '';
   const tip = st.status === 'error' ? st.msg : st.status === 'ok' ? `Synchronizováno · ${st.user?.email}` : st.status === 'offline' ? 'Offline – změny se uloží a odešlou po připojení' : 'Synchronizuji…';

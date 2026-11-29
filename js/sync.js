@@ -9,8 +9,9 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 // Offline paměť: data jsou dostupná bez signálu a změny se odešlou po připojení.
 let db;
-try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
-catch { db = initializeFirestore(app, {}); }
+// ignoreUndefinedProperties: pole s hodnotou undefined (např. „netěhotná“) jinak shodí celý zápis
+try { db = initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch { db = initializeFirestore(app, { ignoreUndefinedProperties: true }); }
 const ref = doc(db, ...HOUSEHOLD_DOC.split('/'));
 
 export const sync = { status: 'off', user: null, msg: '' };
@@ -22,8 +23,9 @@ let timer = null;
 
 const set = (status, msg = '') => { sync.status = status; sync.msg = msg; notify(sync); };
 
+const clean = (o) => JSON.parse(JSON.stringify(o)); // pryč s undefined
 function flush() {
-  const changes = pending; pending = {};
+  const changes = clean(pending); pending = {};
   if (!ready || !Object.keys(changes).length) return;
   set(navigator.onLine ? 'saving' : 'offline');
   updateDoc(ref, changes).then(() => set('ok')).catch((e) => set('error', e.code === 'permission-denied' ? 'Tento účet nemá přístup.' : e.message));
@@ -50,7 +52,7 @@ export function initSync(onChange) {
       if (!snap.exists()) {
         // první zařízení: nahraj do cloudu, co je v něm teď
         const s = getState();
-        setDoc(ref, Object.fromEntries(SYNC_KEYS.map((k) => [k, s[k]]))).then(() => { ready = true; set('ok'); })
+        setDoc(ref, clean(Object.fromEntries(SYNC_KEYS.map((k) => [k, s[k]])))).then(() => { ready = true; set('ok'); })
           .catch((e) => set('error', e.code === 'permission-denied' ? 'Tento účet nemá přístup.' : e.message));
         return;
       }
@@ -79,7 +81,7 @@ export function watchDiary(ym, cb) {
   return onSnapshot(diaryRef(ym), (snap) => { if (!snap.metadata.hasPendingWrites) cb(snap.exists() ? snap.data() : {}); },
     (e) => cb({}, e.code === 'permission-denied' ? 'perm' : e.message));
 }
-export const saveDiary = (ym, key, entries) => setDoc(diaryRef(ym), { [key]: entries }, { merge: true });
+export const saveDiary = (ym, key, entries) => setDoc(diaryRef(ym), clean({ [key]: entries }), { merge: true });
 
 window.addEventListener('online', () => { if (sync.user) set(sync.status === 'offline' ? 'ok' : sync.status); });
 window.addEventListener('offline', () => { if (sync.user) set('offline'); });
