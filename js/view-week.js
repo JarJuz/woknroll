@@ -53,7 +53,8 @@ export function viewWeek() {
 // ---------- měsíční přehled ----------
 export function monthStats(ym) {
   const st = S();
-  const cooked = (st.history || []).filter((h) => h.d.startsWith(ym)).map((h) => getRecipe(h.id)).filter(Boolean);
+  // smazaný/upravený recept: použij údaje uložené v historii
+  const cooked = (st.history || []).filter((h) => h.d.startsWith(ym)).map((h) => getRecipe(h.id) || (h.name ? { name: h.name, kcal: +h.kcal || 0, p: +h.p || 0 } : null)).filter(Boolean);
   const counts = {};
   cooked.forEach((r) => { counts[r.name] = (counts[r.name] || 0) + 1; });
   const sp = (st.spend || {})[ym] || { spent: 0, saved: 0 };
@@ -68,7 +69,7 @@ export function monthStats(ym) {
 export function statsHtml() {
   const now = new Date();
   const ym = todayISO().slice(0, 7);
-  const prevYm = new Date(now.getFullYear(), now.getMonth() - 1, 15).toISOString().slice(0, 7);
+  const pm = new Date(now.getFullYear(), now.getMonth() - 1, 15); const prevYm = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`;
   const a = monthStats(ym), b = monthStats(prevYm);
   const monthName = now.toLocaleDateString('cs-CZ', { month: 'long' });
   const cmp = (x, y, unit = '') => (y ? ` <span class="muted">(minule ${Math.round(y).toLocaleString('cs-CZ')}${unit})</span>` : '');

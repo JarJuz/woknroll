@@ -1,7 +1,7 @@
 // Ve formě – vstupní bod: vykreslení, obsluha tlačítek a událostí, synchronizace, aktualizace.
 import { update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal, suggestWorkout, translateSteps, estimateDay, canEatPregnant, analyzeNutrients } from './ai.js';
-import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
+import { initDiary, setDiarySync, flushDiary, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { VERSION } from './version.js';
 import { lunchKcal, pregWeekNow } from './nutrition.js';
 import { DAYS, QUICK_MIN, S, allRecipes, dealItems, deals, esc, fillWeek, filtered, getRecipe, isDoubleCook, listAsText, norm, num, pickRandom, setDay, shoppingList, tasteProfile, toast, todayISO, view, setRender, customAsItems } from './core.js';
@@ -21,6 +21,7 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === view.tab && b.closest('nav')));
   const planned = S().plan.filter(Boolean).length;
   document.querySelectorAll('.badge-week').forEach((b) => (b.textContent = planned ? planned : ''));
+  if (view.cook && !getRecipe(view.cook.id)) { view.cook = null; setWakeLock(false); } // recept mezitím smazaný na druhém telefonu
   document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : diaryModalOpen() ? viewDiaryModal() : '';
   document.body.classList.toggle('noscroll', !!(view.modal || view.cook || diaryModalOpen()));
   updateTimers();
@@ -32,7 +33,14 @@ function renderGrid() {
   const grid = document.getElementById('grid');
   if (grid) grid.innerHTML = filtered().map(recipeCard).join('') || '<p class="empty">Nic nenalezeno.</p>';
 }
-subscribe(render);
+// Změna z druhého telefonu nesmí smazat, co zrovna píšu – překreslí se, až opustím pole.
+const typing = () => { const a = document.activeElement; return !!a && a.closest?.('#main, #modal-root') && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'file'].includes(a.type))); };
+let deferred = false;
+const renderSafe = () => { if (typing()) { deferred = true; return; } deferred = false; render(); };
+const flushDeferred = () => { if (deferred && !typing()) { deferred = false; render(); } };
+document.addEventListener('focusout', () => setTimeout(flushDeferred, 50));
+setInterval(flushDeferred, 1000); // pojistka, kdyby se focusout neposlal
+subscribe((s, o) => (o?.remote ? renderSafe() : render()));
 
 // ---------- události ----------
 document.addEventListener('click', async (e) => {
@@ -74,13 +82,13 @@ document.addEventListener('click', async (e) => {
     case 'cook-close': view.cook = null; setWakeLock(false); render(); break;
     case 'cook-ing': view.cook.showIng = !view.cook.showIng; render(); break;
     case 'cook-step': view.cook.step += +el.dataset.v; view.cook.showIng = false; render(); break;
-    case 'cook-done': { const cid = view.cook.id; update((s) => { s.cooked[cid] = (s.cooked[cid] || 0) + 1; s.history.push({ d: todayISO(), id: cid }); if (s.history.length > 400) s.history.splice(0, s.history.length - 400); }, { silent: true }); view.cook = null; setWakeLock(false); view.modal = cid; render(); toast('Dobrou chuť! Ohodnoťte, jak chutnalo 👇'); break; }
+    case 'cook-done': { const cid = view.cook.id; update((s) => { s.cooked[cid] = (s.cooked[cid] || 0) + 1; { const rr = getRecipe(cid); s.history.push({ d: todayISO(), id: cid, name: rr?.name, kcal: rr?.kcal, p: rr?.p }); } if (s.history.length > 400) s.history.splice(0, s.history.length - 400); }, { silent: true }); view.cook = null; setWakeLock(false); view.modal = cid; render(); toast('Dobrou chuť! Ohodnoťte, jak chutnalo 👇'); break; }
     case 'timer': {
       unlockAudio();
       timers.push({ id: String(Date.now()), label: `${el.dataset.label} · ${el.dataset.min} min`, end: Date.now() + +el.dataset.min * 60000, done: false });
       updateTimers(); toast(`⏱ Časovač ${el.dataset.min} min spuštěn`); break;
     }
-    case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); updateTimers(); break;
+    case 'timer-del': { const ti = timers.findIndex((t) => t.id === id); if (ti >= 0) timers.splice(ti, 1); updateTimers(); break; }
     case 'add-custom': addCustom(); break;
     case 'check-update': {
       toast('Kontroluji…');
@@ -241,7 +249,7 @@ function addCustom() {
 }
 document.addEventListener('change', (e) => {
   const el = e.target;
-  if (el.closest?.('#modal-root, #main') && (el.id?.startsWith('d-') || el.id?.startsWith('t-') || el.dataset?.t || el.dataset?.action === 'd-vit')) { diaryChange(e); return; }
+  if (el.closest?.('#modal-root, #main') && (el.id?.startsWith('d-') || el.id?.startsWith('t-') || el.dataset?.t)) { diaryChange(e); return; }
   if (el.id === 'double-toggle') { view.double = el.checked; return; }
   if (/^(psex|ppreg)-/.test(el.name || '')) { document.querySelector('#settings [type=submit]')?.click(); return; }
   if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
@@ -289,7 +297,8 @@ document.addEventListener('submit', (e) => {
         name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, sex,
         age: +f.get(`page-${i}`) || p.age, height: +f.get(`ph-${i}`) || p.height, weight: +f.get(`pw-${i}`) || p.weight,
         activity: +f.get(`pact-${i}`) || p.activity, goal: f.get(`pgoal-${i}`) || p.goal, addTraining: !!f.get(`paddt-${i}`),
-        preg, ...(preg ? { pregWeek: wk || pregWeekNow(p) || 6, pregDate: todayISO() } : {}),
+        // týden přepisovat jen při ruční změně (jinak by každé uložení vrátilo těhotenství na začátek týdne)
+        preg, ...(preg && (!p.preg || (wk && wk !== pregWeekNow(p))) ? { pregWeek: wk || 6, pregDate: todayISO() } : {}),
         ...(+f.get(`plunch-${i}`) ? { lunchKcal: +f.get(`plunch-${i}`) } : {}),
       };
     });
@@ -355,7 +364,8 @@ function renderSync(st) {
     ${st.status === 'error' ? `<span class="sync-err">${esc(st.msg)}</span>` : ''}`;
 }
 renderSync(null);
-import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) => { renderSync(st); if (st.status === 'ok' && view.tab === 'diary') render(); }); })
+let diaryFlushed = false; // deník: po přihlášení jednou dopošli, co je jen v tomto zařízení
+import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) => { renderSync(st); if (st.status === 'ok') { if (!diaryFlushed) { diaryFlushed = true; flushDiary(); } if (view.tab === 'diary') renderSafe(); } if (st.status === 'off') diaryFlushed = false; }); })
   .catch((e) => { console.warn('Synchronizace nedostupná', e); document.getElementById('sync').innerHTML = '<span class="sync-err" title="Bez připojení – data se ukládají jen v tomto zařízení">offline</span>'; });
 
 // ---------- automatická aktualizace ----------
@@ -366,7 +376,7 @@ const APP_FILES = ['index.html', 'manifest.json', 'css/app.css', 'data/deals.jso
   ...['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
     'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'firebase-config'].map((m) => `js/${m}.js`)];
 async function checkUpdate() {
-  if (view.cook) return; // při vaření nerušit
+  if (view.cook || typing() || view.own.busy || view.gen.busy || view.adapt.busy) return; // při vaření, psaní a čekání na AI nerušit
   try {
     const r = await fetch('index.html', { method: 'HEAD', cache: 'no-store' });
     const ver = r.headers.get('last-modified') || r.headers.get('etag');

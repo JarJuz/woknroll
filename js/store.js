@@ -84,13 +84,16 @@ export function update(fn, { silent = false } = {}) {
   fn(state);
   save();
   const changed = SYNC_KEYS.filter((k) => JSON.stringify(state[k]) !== before[k]);
-  if (changed.length && pushHook) pushHook(Object.fromEntries(changed.map((k) => [k, state[k]])));
+  // předchozí hodnoty pro sync.js – u map (odškrtnuté položky…) posílá jen změněné záznamy, ať se dva telefony nepřepisují
+  if (changed.length && pushHook) pushHook(Object.fromEntries(changed.map((k) => [k, state[k]])), Object.fromEntries(changed.map((k) => [k, JSON.parse(before[k] ?? 'null')])));
   if (!silent) listeners.forEach((l) => l(state));
 }
 
 // Data přišla z cloudu (od druhého zařízení) – přepíšeme lokální stav, bez zpětného zápisu.
 export function applyRemote(data) {
-  state = normalize({ ...state, ...data });
+  const next = normalize({ ...state, ...data });
+  if (SYNC_KEYS.every((k) => JSON.stringify(next[k]) === JSON.stringify(state[k]))) return; // nic nového
+  state = next;
   save();
-  listeners.forEach((l) => l(state));
+  listeners.forEach((l) => l(state, { remote: true }));
 }

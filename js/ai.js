@@ -74,7 +74,11 @@ function normalizeRecipe(r, settings, id, source) {
     img: r.img || r.name,
     servings: settings.portions,
     ingredients: (r.ingredients || []).map((x) => {
-      const cat = CATALOG[x.catalogId];
+      let cat = CATALOG[x.catalogId];
+      // AI občas dá jinou jednotku než katalog (vejce v gramech) – převeď kg/l, při nesouladu hmotnost/kusy katalog nepoužij
+      const kind = (u) => (/^(g|kg|gram)/i.test(u || '') ? 'm' : /^(ml|l|litr)/i.test(u || '') ? 'v' : 'c');
+      if (cat && x.unit && kind(x.unit) !== kind(cat.unit)) { x = { ...x, name: x.name || cat.name, category: x.category || cat.cat }; cat = null; }
+      if (cat && /^(kg|l|litr)/i.test(x.unit || '') && /^(g|ml)$/.test(cat.unit)) x = { ...x, amount: (+x.amount || 0) * 1000 };
       return {
         catalogId: cat ? cat.id : null,
         name: cat ? cat.name : String(x.name || ''),

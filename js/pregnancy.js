@@ -208,7 +208,7 @@ export async function pregnancyAction(a, el, p, ctx) {
       if (!v) return true;
       const probe = { preg: true, dueDate: v };
       if (pregDaysNow(probe) == null) { ctx.toast('Tohle datum nesedí – zadej termín porodu z průkazky.'); return true; }
-      setPerson((me) => { me.dueDate = v; me.pregWeek = pregWeekNow(probe); me.pregDate = ctx.todayISO(); });
+      setPerson((me) => { me.dueDate = v; me.pregWeek = pregDaysNow(probe) / 7; me.pregDate = ctx.todayISO(); }); // přesně i se dny (pro případ zrušení termínu)
       ctx.toast(`Termín porodu uložen – teď ${pregWeekNow(probe)}. týden`); return true;
     }
     case 'd-pg-due-clear': setPerson((me) => { me.dueDate = null; }); return true;

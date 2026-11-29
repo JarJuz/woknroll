@@ -250,7 +250,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
 }
 .shop-block li.custom { grid-template-columns: 1fr auto !important; }
 @media (max-width: 720px) {
-  .toolbar .row { gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar .row { gap: 6px; flex-wrap: wrap; }
   .toolbar .row .btn { padding: 7px 11px; font-size: .85rem; white-space: nowrap; }
 }
 

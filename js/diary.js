@@ -35,11 +35,29 @@ export function initDiary(c) {
   ctx = c;
   initTraining({ ...c, getRaw: (k) => cache[k], setRaw, keys: (prefix) => Object.keys(cache).filter((k) => k.startsWith(prefix)), lineChart });
 }
-function setRaw(k, v) {
-  cache[k] = v; saveLocal();
-  if (syncApi?.sync?.user) syncApi.saveDiary(k.split('|')[1].slice(0, 7), k, v).catch((e) => { syncErr = e.code === 'permission-denied' ? 'perm' : e.message; ctx.rerenderIf('diary'); });
+// Neodeslané záznamy (offline, nepřihlášeno, chyba) – dopošlou se po přihlášení / připojení
+const DIRTY = 'woknroll-diary-dirty';
+let dirty = new Set();
+try { dirty = new Set(JSON.parse(localStorage.getItem(DIRTY) || '[]')); } catch {}
+const saveDirty = () => { try { localStorage.setItem(DIRTY, JSON.stringify([...dirty])); } catch {} };
+function push(k) {
+  dirty.add(k); saveDirty();
+  if (!syncApi?.sync?.user) return;
+  const v = cache[k];
+  syncApi.saveDiary(k.split('|')[1].slice(0, 7), k, v)
+    .then(() => { if (cache[k] === v) { dirty.delete(k); saveDirty(); } })
+    .catch((e) => { syncErr = e.code === 'permission-denied' ? 'perm' : e.message; ctx.rerenderIf('diary'); });
 }
+function setRaw(k, v) { cache[k] = v; saveLocal(); push(k); }
 export function setDiarySync(m) { syncApi = m; }
+// Po přihlášení: dopošli neodeslané a začni hlídat všechny měsíce, které jsou v tomto zařízení
+// (záznamy, které v cloudu úplně chybí, se při prvním načtení měsíce nahrají – viz ensureWatch).
+export function flushDiary() {
+  if (!syncApi?.sync?.user) return;
+  for (const k of [...dirty]) { if (k in cache) push(k); else dirty.delete(k); }
+  saveDirty();
+  new Set(Object.keys(cache).map((k) => k.split('|')[1]?.slice(0, 7)).filter(Boolean)).forEach(ensureWatch);
+}
 
 function person() {
   const ppl = ctx.S().settings.people || [];
@@ -50,27 +68,23 @@ const entriesOf = (p, date) => cache[dayKey(p, date)] || [];
 
 function ensureWatch(ym) {
   if (!syncApi?.sync?.user || watching[ym]) return;
-  watching[ym] = syncApi.watchDiary(ym, (data, err) => {
+  watching[ym] = syncApi.watchDiary(ym, (data, err, fromCache) => {
     if (err) { syncErr = err; ctx.rerenderIf('diary'); return; }
     syncErr = '';
     let changed = false;
-    for (const [k, v] of Object.entries(data)) if (JSON.stringify(cache[k]) !== JSON.stringify(v)) { cache[k] = v; changed = true; }
+    for (const [k, v] of Object.entries(data)) {
+      if (dirty.has(k)) continue; // naše neodeslaná verze má přednost – hned se pošle
+      if (JSON.stringify(cache[k]) !== JSON.stringify(v)) { cache[k] = v; changed = true; }
+    }
+    // co je jen v tomto zařízení (zapsané dřív bez přihlášení), nahraj do cloudu
+    if (!fromCache) for (const k of Object.keys(cache)) if (k.split('|')[1]?.startsWith(ym) && !(k in data) && !dirty.has(k)) push(k);
     if (changed) { saveLocal(); ctx.rerenderIf('diary'); }
   });
 }
-function setEntries(p, date, list) {
-  const k = dayKey(p, date);
-  cache[k] = list;
-  saveLocal();
-  if (syncApi?.sync?.user) syncApi.saveDiary(date.slice(0, 7), k, list).catch((e) => { syncErr = e.code === 'permission-denied' ? 'perm' : e.message; ctx.rerenderIf('diary'); });
-}
+function setEntries(p, date, list) { setRaw(dayKey(p, date), list); }
 
 const extraOf = (p, date) => cache[`${dayKey(p, date)}|x`] || {};
-function setExtra(p, date, obj) {
-  const k = `${dayKey(p, date)}|x`;
-  cache[k] = obj; saveLocal();
-  if (syncApi?.sync?.user) syncApi.saveDiary(date.slice(0, 7), k, obj).catch(() => {});
-}
+function setExtra(p, date, obj) { setRaw(`${dayKey(p, date)}|x`, obj); }
 
 // ---------- obrázek → zmenšený JPEG v base64 (rychlejší odeslání do Gemini) ----------
 async function toJpegB64(file, max = 1400) {
@@ -236,8 +250,11 @@ let scanner = null;
 async function startScan() {
   const video = document.getElementById('scan-video');
   if (!video) return;
+  const A = dv.add;
+  const alive = () => dv.add === A && A?.tab === 'scan'; // okno mezitím zavřené / jiná záložka → kameru hned vypnout
   const done = async (code) => {
     stopScan();
+    if (dv.add !== A) return;
     dv.add.busy = true; dv.add.msg = `Kód ${code} – hledám…`; ctx.render();
     try {
       const own = (ctx.S().foods || []).find((f) => f.barcode === code);
@@ -251,6 +268,7 @@ async function startScan() {
     if ('BarcodeDetector' in window) {
       const det = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (!alive()) { stream.getTracks().forEach((t) => t.stop()); return; }
       video.srcObject = stream; await video.play();
       let alive = true;
       scanner = { stop: () => { alive = false; stream.getTracks().forEach((t) => t.stop()); } };
@@ -264,6 +282,7 @@ async function startScan() {
       if (!window.ZXingBrowser) await new Promise((ok, err) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js'; s.onload = ok; s.onerror = () => err(new Error('Skener se nepodařilo načíst (jsi offline?)')); document.head.appendChild(s); });
       const reader = new window.ZXingBrowser.BrowserMultiFormatReader();
       const controls = await reader.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) done(res.getText()); });
+      if (!alive()) { controls.stop(); return; }
       scanner = { stop: () => controls.stop() };
     }
   } catch (e) {
@@ -404,11 +423,12 @@ export function viewDiary() {
   const p = person();
   if (!p) return '<p class="empty">Nejdřív si v Nastavení přidej osoby.</p>';
   dv.person = p.id;
-  dv.date ||= ctx.todayISO();
+  if (!dv.date || (dv.today && dv.date === dv.today && dv.today !== ctx.todayISO())) dv.date = ctx.todayISO(); // appka otevřená přes půlnoc
+  dv.today = ctx.todayISO();
   const preg = pregWeekNow(p) != null;
   if (dv.mode === 'preg' && !preg) dv.mode = 'food';
   dv.quick = frequentByMeal(p);
-  ensureWatch(dv.date.slice(0, 7));
+  for (const d of [dv.date, shiftDay(dv.date, -21), shiftDay(dv.date, -42)]) ensureWatch(d.slice(0, 7)); // i minulý měsíc (Jako včera, časté potraviny, Minule)
   const list = entriesOf(p, dv.date);
   const tot = sum(list);
   const t = targets(p);
@@ -416,7 +436,8 @@ export function viewDiary() {
   const today = ctx.todayISO();
   const dateLabel = dv.date === today ? 'Dnes' : dv.date === shiftDay(today, -1) ? 'Včera' : new Date(dv.date + 'T12:00:00').toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric' });
   const dayIdx = (new Date(dv.date + 'T12:00:00').getDay() + 6) % 7;
-  const planned = st.plan[dayIdx] && dv.date >= shiftDay(today, -dayIdx) && dv.date <= shiftDay(today, 6 - dayIdx) ? ctx.getRecipe(st.plan[dayIdx]) : null;
+  const ti = (new Date(today + 'T12:00:00').getDay() + 6) % 7; // plán platí pro tento týden (Po–Ne)
+  const planned = st.plan[dayIdx] && dv.date >= shiftDay(today, -ti) && dv.date <= shiftDay(today, 6 - ti) ? ctx.getRecipe(st.plan[dayIdx]) : null;
   const ring = Math.min(1, tot.kcal / (t.kcal || 1));
   return `
   <div class="diary-people">${ppl.map((x) => `<button class="chip ${x.id === p.id ? 'on' : ''}" data-action="d-person" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
@@ -610,18 +631,19 @@ export async function diaryAction(a, el) {
       if (el.dataset.v === 'scan') startScan();
       return true;
     case 'd-search': case 'd-more': {
+      const A = dv.add; // výsledek patří do okna, ve kterém se hledalo (mezitím mohlo být zavřené)
       const more = a === 'd-more';
-      const q = more ? dv.add.q : document.getElementById('d-q').value.trim();
-      dv.add.q = q; if (!q) return true;
-      dv.add.page = more ? (dv.add.page || 1) + 1 : 1;
-      dv.add.busy = true; if (!more) dv.add.results = null; dv.add.msg = ''; render();
+      const q = more ? A.q : document.getElementById('d-q').value.trim();
+      A.q = q; if (!q) return true;
+      A.page = more ? (A.page || 1) + 1 : 1;
+      A.busy = true; if (!more) A.results = null; A.msg = ''; render();
       try {
-        const r = await searchOff(q, dv.add.page);
-        const seen = new Set((more ? dv.add.results || [] : []).map((f) => f.id));
-        dv.add.results = [...(more ? dv.add.results || [] : []), ...r.items.filter((f) => !seen.has(f.id))];
-        dv.add.more = r.more;
-      } catch (e) { dv.add.msg = e.message; dv.add.results = dv.add.results || []; }
-      dv.add.busy = false; render(); return true;
+        const r = await searchOff(q, A.page);
+        const seen = new Set((more ? A.results || [] : []).map((f) => f.id));
+        A.results = [...(more ? A.results || [] : []), ...r.items.filter((f) => !seen.has(f.id))];
+        A.more = r.more;
+      } catch (e) { A.msg = e.message; A.results = A.results || []; }
+      A.busy = false; render(); return true;
     }
     case 'd-pick': {
       const f = el.dataset.src === 'mine' ? (ctx.S().foods || []).find((x) => x.id === el.dataset.id) : el.dataset.src === 'basic' ? BASIC_FOODS.find((x) => x.id === el.dataset.id) : dv.add.results[+el.dataset.i];
@@ -644,11 +666,12 @@ export async function diaryAction(a, el) {
       Object.assign(dv.add, { pick: food, grams: food.unitG || 100, msg: '' }); render(); return true;
     }
     case 'd-ai': {
+      const A = dv.add;
       const text = document.getElementById('d-ai-text').value.trim();
-      dv.add.aiText = text; if (!text) return true;
-      dv.add.busy = true; dv.add.msg = ''; render();
-      try { dv.add.aiResult = await ctx.estimate(text); } catch (e) { dv.add.msg = e.message; }
-      dv.add.busy = false; render(); return true;
+      A.aiText = text; if (!text) return true;
+      A.busy = true; A.msg = ''; render();
+      try { A.aiResult = await ctx.estimate(text); } catch (e) { A.msg = e.message; }
+      A.busy = false; render(); return true;
     }
     case 'd-ai-prefix': {
       const ta = document.getElementById('d-ai-text');
@@ -672,16 +695,17 @@ export async function diaryAction(a, el) {
     }
     case 'd-day-open': closeAdd(); dv.day = { text: '' }; render(); setTimeout(() => document.getElementById('d-day-text')?.focus(), 50); return true;
     case 'd-day-go': {
+      const D = dv.day;
       const text = document.getElementById('d-day-text').value.trim();
-      dv.day.text = text; if (!text) return true;
-      dv.day.busy = true; dv.day.err = ''; render();
+      D.text = text; if (!text) return true;
+      D.busy = true; D.err = ''; render();
       const today = ctx.todayISO(); const dayIdx = (new Date(dv.date + 'T12:00:00').getDay() + 6) % 7;
       const st = ctx.S(); const inWeek = dv.date >= shiftDay(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7)) && dv.date <= shiftDay(today, 6 - ((new Date(today + 'T12:00:00').getDay() + 6) % 7));
       const r = inWeek && st.plan[dayIdx] ? ctx.getRecipe(st.plan[dayIdx]) : null;
       const f = r ? personFactor(person(), r) : 1;
       const planned = r ? { name: r.name, kcal: r.kcal * f, p: r.p * f, c: r.c * f, f: r.f * f } : null;
-      try { dv.day.items = await ctx.estimateDay({ text, planned }); } catch (e) { dv.day.err = e.message; }
-      dv.day.busy = false; render(); return true;
+      try { D.items = await ctx.estimateDay({ text, planned }); } catch (e) { D.err = e.message; }
+      D.busy = false; render(); return true;
     }
     case 'd-day-rm': dv.day.items.splice(+el.dataset.i, 1); render(); return true;
     case 'd-day-save': {
@@ -690,14 +714,14 @@ export async function diaryAction(a, el) {
       toast(`📝 Přidáno ${its.length} položek (${Math.round(its.reduce((a, x) => a + x.kcal, 0))} kcal)`); closeAdd(); render(); return true;
     }
     case 'd-nutr': {
-      const p = person(); const list = entriesOf(p, dv.date); if (!list.length) return true;
+      const p = person(); const date = dv.date; const list = entriesOf(p, date); if (!list.length) return true;
       dv.nutrBusy = true; dv.nutrErr = ''; render();
       try {
-        const sp = suppTotals(p, extraOf(p, dv.date).suppSkip || {});
+        const sp = suppTotals(p, extraOf(p, date).suppSkip || {});
         const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k),
           targets: NUTRIENTS.map((n) => `${n.label} ${nutrientTarget(n, p)} ${n.unit}`).join(', '),
           supps: NUTRIENTS.filter((n) => sp[n.k]).map((n) => `${n.label} ${fmtN(sp[n.k])} ${n.unit}`).join(', '), pregnant: pregWeekNow(p) != null });
-        setExtra(p, dv.date, { ...extraOf(p, dv.date), nutr: { sig: nutrSig(list), v } });
+        setExtra(p, date, { ...extraOf(p, date), nutr: { sig: nutrSig(list), v } });
       } catch (e) { dv.nutrErr = e.message; }
       dv.nutrBusy = false; render(); return true;
     }
@@ -826,28 +850,28 @@ export function diaryInput(e) {
 export async function diaryChange(e) {
   if (person() && trainingChange(e, person(), dv.date)) return true;
   if (person() && pregnancyChange(e, person(), ctx)) return true;
-  if (e.target.dataset?.action === 'd-vit') { await diaryAction('d-vit', e.target); return true; }
   if (e.target.id === 'd-supp-preset' && dv.suppForm) {
     const pr = SUPP_PRESETS[+e.target.value];
     dv.suppForm = pr ? { preset: e.target.value, name: pr.name, n: { ...pr.n }, note: pr.note, qty: 1 } : { preset: '', qty: 1, n: {} };
     ctx.render(); return true;
   }
   if (e.target.id === 'd-sug-meal' && dv.suggest) { dv.suggest.meal = e.target.value; ctx.render(); return true; }
-  if (e.target.id === 'd-plate' && e.target.files?.[0] && dv.add) {
-    dv.add.busy = true; dv.add.msg = ''; ctx.render();
-    try { dv.add.aiResult = await ctx.photoEstimate(await toJpegB64(e.target.files[0], 1280), dv.add.aiText || ''); dv.add.photo = true; }
-    catch (err) { dv.add.msg = err.message; }
-    dv.add.busy = false; ctx.render(); return true;
+  const A = A;
+  if (e.target.id === 'd-plate' && e.target.files?.[0] && A) {
+    A.busy = true; A.msg = ''; ctx.render();
+    try { A.aiResult = await ctx.photoEstimate(await toJpegB64(e.target.files[0], 1280), A.aiText || ''); A.photo = true; }
+    catch (err) { A.msg = err.message; }
+    A.busy = false; ctx.render(); return true;
   }
-  if (e.target.id !== 'd-photo' || !e.target.files?.[0] || !dv.add) return false;
+  if (e.target.id !== 'd-photo' || !e.target.files?.[0] || !A) return false;
   const file = e.target.files[0];
-  dv.add.busy = true; dv.add.msg = ''; ctx.render();
+  A.busy = true; A.msg = ''; ctx.render();
   try {
     const r = await ctx.readLabel(await toJpegB64(file));
-    dv.add.manual = { ...(dv.add.manual || {}), name: r.name, brand: r.brand, kcal: r.kcal, p: r.p, c: r.c, f: r.f, unitG: dv.add.manual?.unitG || '' };
-    dv.add.msg = `✓ Přečteno z fotky${r.packageG ? ` (balení ${r.packageG} g)` : ''} – zkontroluj hodnoty a pokračuj.`;
-  } catch (err) { dv.add.msg = err.message; }
-  dv.add.busy = false; ctx.render();
+    A.manual = { ...(A.manual || {}), name: r.name, brand: r.brand, kcal: r.kcal, p: r.p, c: r.c, f: r.f, unitG: A.manual?.unitG || '' };
+    A.msg = `✓ Přečteno z fotky${r.packageG ? ` (balení ${r.packageG} g)` : ''} – zkontroluj hodnoty a pokračuj.`;
+  } catch (err) { A.msg = err.message; }
+  A.busy = false; ctx.render();
   return true;
 }
 export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest || dv.day || trainingModalOpen());

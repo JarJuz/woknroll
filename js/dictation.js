@@ -35,6 +35,7 @@ export function startDictation(target = 'own-text') {
     write(dictation.base + finalText + interim);
   };
   rec.onerror = (e) => {
+    if (e.error !== 'no-speech' && e.error !== 'aborted') dictation.on = false; // jinak by se onend pořád dokola restartoval
     dictation.hint = e.error === 'not-allowed' || e.error === 'service-not-allowed'
       ? '🎤 Appka nemá přístup k mikrofonu. Povolte ho v nastavení prohlížeče, nebo použijte mikrofon na klávesnici.'
       : e.error === 'no-speech' ? '' : `🎤 Diktování se přerušilo (${e.error}). Zkuste znovu, nebo použijte mikrofon na klávesnici.`;

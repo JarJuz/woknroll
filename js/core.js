@@ -24,7 +24,8 @@ export const seedRecipes = SEED.map((r) => ({
 
 export let deals = [];
 export let dealsUpdated = null;
-export const todayISO = () => new Date().toISOString().slice(0, 10);
+// Dnešní datum podle místního času (toISOString je v UTC – po půlnoci by vracel včerejšek)
+export const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 fetch('data/deals.json', { cache: 'no-cache' }).then((r) => r.json()).then((d) => {
   deals = (d.items || []).filter((x) => !x.validTo || x.validTo >= todayISO());
   dealsUpdated = d.updated;
@@ -230,7 +231,7 @@ export function shoppingList() {
   const mainShop = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || st.settings.shops[0] || 'Kdekoli';
   return items.map((it) => {
     const home = !!st.atHome[it.key];
-    const override = st.shopOverride[it.key];
+    const override = st.settings.shops.includes(st.shopOverride[it.key]) ? st.shopOverride[it.key] : null; // obchod mezitím odebraný v Nastavení se ignoruje
     const deal = override ? it.offers.find((o) => o.shop === override) || null : it.offers[0] || null;
     const shop = override || deal?.shop || mainShop;
     const price = deal ? deal.cost : it.regularCost;
@@ -238,7 +239,7 @@ export function shoppingList() {
     return { ...it, deal, shop, price, saving, home };
   });
 }
-export const customAsItems = () => (S().customItems || []).map((c) => ({ key: 'c:' + c.id, customId: c.id, name: c.name, shop: c.shop || 'Kdekoli', category: 'vlastni', custom: true, price: null, saving: 0, offers: [] }));
+export const customAsItems = () => (S().customItems || []).map((c) => ({ key: 'c:' + c.id, customId: c.id, name: c.name, shop: S().settings.shops.includes(c.shop) ? c.shop : 'Kdekoli', category: 'vlastni', custom: true, price: null, saving: 0, offers: [] }));
 export function listAsText(items) {
   const order = [...Object.keys(CATEGORIES), 'vlastni'];
   items = [...items].sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name, 'cs'));

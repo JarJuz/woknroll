@@ -7,7 +7,7 @@ import { STEPS_CS } from './exercise-steps-cs.js';
 import { timers, updateTimers, unlockAudio } from './cook.js';
 
 let ctx = null; // z diary.js: S, esc, num, toast, render, todayISO, getRaw, setRaw, keys, lineChart, suggestWorkout, translate
-export const initTraining = (c) => { ctx = c; };
+export const initTraining = (c) => { ctx = c; setCustomExercises(c.S().customExercises); }; // vlastní cviky hned (kcal z kardia do cíle dne)
 const tv = { pick: null, detail: null, suggest: null, plates: null, rest: 90 };
 const wKey = (p, date) => `${p.id}|${date}|w`;
 const workout = (p, date) => ctx.getRaw(wKey(p, date)) || { items: [] };
@@ -67,7 +67,7 @@ function kcalOf(p, w) {
   const kg = +p.weight || 75;
   let k = 0;
   for (const it of w.items) {
-    const ex = exByKey(it.key);
+    const ex = exByKey(it.key) || (it.cardio || !it.sets ? { cardio: it.cardio || 5 } : null);
     if (ex?.cardio) k += (ex.cardio * kg * (+it.min || 0)) / 60;
     else k += (5 * kg * ((it.sets || []).filter((s) => +s.r).length * 2.5)) / 60; // ~2,5 min na sérii vč. pauzy, MET 5
   }
@@ -106,7 +106,7 @@ export function viewTraining(p, date) {
 
 function exCard(p, date, it, i) {
   const { esc, num } = ctx;
-  const ex = exByKey(it.key) || { name: it.name || 'Cvik', part: 'kardio' };
+  const ex = exByKey(it.key) || { name: it.name || 'Cvik', part: it.cardio || !it.sets ? 'kardio' : 'bricho', cardio: it.cardio || (it.sets ? 0 : 5) };
   const part = PARTS.find((x) => x.id === ex.part);
   const last = history(p, it.key, date)[0];
   const rec = ex.cardio ? null : best(p, it.key);
@@ -265,11 +265,12 @@ export async function trainingAction(a, el, p, date) {
       const ex = exByKey(el.dataset.key);
       const last = history(p, ex.key, date)[0];
       const sets = ex.cardio ? undefined : (last?.item.sets?.length ? last.item.sets.map(() => ({ r: '', kg: '' })) : [{ r: '', kg: '' }, { r: '', kg: '' }, { r: '', kg: '' }]);
-      w.items.push({ key: ex.key, ...(sets ? { sets } : { min: '' }) });
+      w.items.push({ key: ex.key, name: ex.name, ...(ex.cardio ? { cardio: ex.cardio } : {}), ...(sets ? { sets } : { min: '' }) });
       save(p, date, w); closeTrainingModal(); toast(`+ ${ex.name}`); render(); return true;
     }
     case 'd-t-detail': {
       const key = el.dataset.key; const ex = exByKey(key);
+      if (!ex) return true; // smazaný vlastní cvik
       const cs = STEPS_CS[ex.id || ex.key];
       tv.detail = { key, fromPicker: el.dataset.from === 'pick', loading: !!ex.id && !cs && !trCache[key], steps: cs || null, cs: !!cs };
       if (tv.pick && el.dataset.from === 'pick') tv.backToPick = tv.pick;
@@ -289,8 +290,9 @@ export async function trainingAction(a, el, p, date) {
       const s = w.items[i].sets[j];
       // dotáhnout hodnoty z polí (mohly být rozepsané)
       const row = el.closest('tr');
-      s.r = row.querySelector('[data-t=r]').value || s.r; s.kg = row.querySelector('[data-t=kg]').value || s.kg;
-      if (!s.r) { const ph = row.querySelector('[data-t=r]').placeholder; if (ph) { s.r = ph; s.kg = s.kg || row.querySelector('[data-t=kg]').placeholder; } }
+      const rEl = row.querySelector('[data-t=r]'), kgEl = row.querySelector('[data-t=kg]'); // u výdrží (plank) pole kg není
+      s.r = rEl?.value || s.r; s.kg = kgEl?.value || s.kg;
+      if (!s.r) { const ph = rEl?.placeholder; if (ph) { s.r = ph; s.kg = s.kg || kgEl?.placeholder || ''; } }
       s.done = !s.done; save(p, date, w);
       if (s.done) {
         unlockAudio();

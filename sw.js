@@ -3,7 +3,7 @@
 // - knihovna Firebase (verzovaná URL): z uložené kopie
 // - fotky jídel: z uložené kopie, na pozadí se obnoví
 // Firestore, Gemini a vyhledávání fotek jdou mimo service worker (Firestore má vlastní offline paměť).
-const APP = 'woknroll-app-v13';
+const APP = 'woknroll-app-v14';
 const IMG = 'woknroll-img-v1';
 const FB = 'https://www.gstatic.com/firebasejs/13.3.0/';
 const MODULES = ['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
@@ -25,13 +25,21 @@ self.addEventListener('activate', (e) => {
 
 const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
 
+// Když síť jednou selže, chvíli bereme vše z uložené kopie – jinak by se při slabém signálu
+// mohly smíchat soubory nové a staré verze a appka by se nenačetla.
+let offlineUntil = 0;
 async function networkFirst(req) {
   const cache = await caches.open(APP);
+  if (Date.now() < offlineUntil) {
+    const hit = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' && await cache.match('index.html'));
+    if (hit) return hit;
+  }
   try {
     const res = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(5000)]);
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
+    offlineUntil = Date.now() + 30000;
     const hit = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' && await cache.match('index.html'));
     return hit || new Response('Offline', { status: 503 });
   }
