@@ -346,3 +346,8 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-heigh
 .own-form, .web-import { grid-template-columns: minmax(0, 1fr); }
 .own-form > *, .web-import > * { min-width: 0; }
 .inline .btn, .inline .icon { flex-shrink: 0; white-space: nowrap; }
+/* fieldset se jinak nenechá zúžit pod šířku obsahu → vodorovný scroll na mobilu */
+.settings fieldset { min-width: 0; max-width: 100%; }
+.settings input, .settings select, .settings textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.person { grid-template-columns: minmax(0, 1fr) minmax(0, 120px) auto; }
+.person input, .person select { width: 100%; }
