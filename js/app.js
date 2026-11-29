@@ -1,7 +1,7 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, fetchImage } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe } from './ai.js';
 import { TIPS, HOW } from './tips.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
@@ -44,26 +44,10 @@ function fmtAmount(amount, unit, label) {
   return label && label !== 'ks' ? `${num(amount)}× ${label}` : `${num(amount)} ks`;
 }
 
-// v:3 = fotky z přísnějšího filtru; starší záznamy (i „nic nenalezeno“) bereme jako nenačtené
-const imgOf = (r) => { const v = S().images[r.id]; return v && v.v === 3 && v.url ? v : null; };
-function imgStyle(r) {
-  const img = imgOf(r);
-  if (img?.url) return `background-image:url('${esc(img.url)}')`;
-  loadImage(r);
-  return '';
-}
-function loadImage(r) {
-  if (S().images[r.id]?.v === 3) return; // už hledáno novým filtrem (i když nic nenašel)
-  const preload = (url) => new Promise((ok) => { if (!url) return ok(false); const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = url; });
-  fetchImage(r.img || r.name, S().settings.pexelsKey, (S().imgSkip || {})[r.id] || 0).then(async (img) => {
-    // fotku ukážeme až po stažení, ať nejsou prázdné karty
-    if (img && !(await preload(img.url))) img = (await preload(img.alt)) ? { ...img, url: img.alt } : null;
-    update((s) => { s.images[r.id] = img || { v: 3, url: null }; }, { silent: true });
-    if (!img) return;
-    document.querySelectorAll(`[data-img="${r.id}"]`).forEach((el) => { el.style.backgroundImage = `url('${img.url}')`; el.classList.add('has-img'); });
-  });
-}
-const thumb = (r, cls = '') => `<div class="thumb ${cls} ${imgOf(r)?.url ? 'has-img' : ''}" data-img="${r.id}" style="${imgStyle(r)}"><span class="emoji">${r.emoji}</span></div>`;
+// Bez fotek (z bezplatných zdrojů byly často nepřesné): emoji jídla na barevném pozadí podle druhu masa.
+const PROTEIN_COLORS = { 'kuře': ['#f6b44b', '#e8762d'], 'hovězí': ['#d9534f', '#8e2c2c'], 'vepřové': ['#f08c7a', '#c4554a'], 'krůtí': ['#e7c06a', '#b8862f'],
+  'krevety': ['#ff9f8a', '#e0583f'], 'ryba': ['#6fb7d9', '#2f7ea8'], 'vejce': ['#f3d45c', '#d9a520'], 'vege': ['#8fcf6b', '#4a9a3a'] };
+const thumb = (r, cls = '') => { const [a, b] = PROTEIN_COLORS[r.protein] || PROTEIN_COLORS.vege; return `<div class="thumb ${cls}" style="background:linear-gradient(135deg, ${a}, ${b})"><span class="emoji">${r.emoji}</span></div>`; };
 
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -465,11 +449,6 @@ function viewSettings() {
       <label>Model (auto = zkouší postupně dostupné modely)<input name="geminiModel" value="${esc(s.geminiModel)}"></label>
     </fieldset>
     <fieldset>
-      <legend>📷 Fotky jídel</legend>
-      <p class="muted">Fotky se berou zdarma a bez klíče z Openverse (Creative Commons), jsou jen ilustrační. Pokud máš starší Pexels klíč, můžeš ho zadat.</p>
-      <label>Pexels klíč (nepovinné)<input type="password" name="pexelsKey" value="${esc(s.pexelsKey)}" autocomplete="off"></label>
-    </fieldset>
-    <fieldset>
       <legend>🧠 Co appka ví o vašich chutích</legend>
       ${(() => {
         const t = tasteProfile();
@@ -494,7 +473,6 @@ function viewModal() {
     <div class="grabber" aria-hidden="true"></div>
     <button class="close" data-action="close">✕</button>
     ${thumb(r, 'hero')}
-    ${imgOf(r)?.credit ? `<div class="credit">Foto: <a href="${esc(imgOf(r).link || '#')}" target="_blank" rel="noopener">${esc(imgOf(r).credit)}</a> · ilustrační <button class="link" data-action="reimg" data-id="${r.id}">jiná fotka</button></div>` : ''}
     <div class="modal-body">
       <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀 horkovzdušná fritéza' : ''} · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
       <h2>${r.emoji} ${esc(r.name)}</h2>
@@ -653,7 +631,6 @@ document.addEventListener('click', async (e) => {
     case 'fav': update((s) => { s.favs = s.favs.includes(id) ? s.favs.filter((x) => x !== id) : [...s.favs, id]; }); break;
     case 'hide': update((s) => { s.hidden.push(id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); toast('Recept skryt'); break;
     case 'delete': update((s) => { s.aiRecipes = s.aiRecipes.filter((r) => r.id !== id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); break;
-    case 'reimg': update((s) => { s.imgSkip = s.imgSkip || {}; s.imgSkip[id] = (s.imgSkip[id] || 0) + 1; delete s.images[id]; }); break;
     case 'unhide': update((s) => { s.hidden = []; }); break;
     case 'plan': {
       const removing = S().plan[day] === id;
@@ -865,9 +842,7 @@ document.addEventListener('submit', (e) => {
   const f = new FormData(e.target);
   update((s) => {
     const portions = Math.max(1, Math.min(8, +f.get('portions') || 2));
-    s.settings = { ...s.settings, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), equipment: f.get('equipment'), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto', pexelsKey: f.get('pexelsKey').trim() };
-    // po změně klíče zkus fotky znovu
-    for (const k in s.images) if (!s.images[k]) delete s.images[k];
+    s.settings = { ...s.settings, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), equipment: f.get('equipment'), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto' };
   });
   toast('Uloženo');
 });

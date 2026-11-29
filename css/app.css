@@ -317,3 +317,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
 textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-height: 1.4; }
 .own-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn.rec { background: #d33; border-color: #d33; color: #fff; animation: pulse 1.2s infinite; }
+
+/* karty bez fotek: menší barevná plocha s emoji */
+.card .thumb { aspect-ratio: 16 / 8; }
+.thumb .emoji { font-size: 3rem; }
+.thumb.mini .emoji { font-size: 2rem; }
+.thumb.hero { aspect-ratio: auto; height: 120px; }
+.thumb.hero .emoji { font-size: 3.6rem; }

@@ -36,6 +36,7 @@ function normalize(raw) {
   const s = { ...empty(), ...(raw || {}) };
   s.settings = { ...DEFAULT_SETTINGS, ...(raw?.settings || {}) };
   if (s.settings.geminiModel?.startsWith('gemini-2')) s.settings.geminiModel = 'auto';
+  s.images = {}; s.imgSkip = {}; // fotky už nepoužíváme
   if (s.settings.equipment && !/rýžovar/i.test(s.settings.equipment)) {
     const rc = 'rýžovar (rýže vždy v rýžovaru, poměr 1 šálek rýže : 1,5 šálku vody)';
     const e = s.settings.equipment.replace(/(fritéza[^,]*,)/, `$1 ${rc},`);
