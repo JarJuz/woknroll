@@ -265,3 +265,14 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
 .adapt { display: flex; gap: 6px; margin-top: 12px; }
 .adapt input { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
 .spin.dark { border-color: rgba(0,0,0,.15); border-top-color: var(--accent); }
+
+/* týden na mobilu: den + tlačítka nahoře v jednom řádku, recept přes celou šířku pod nimi */
+@media (max-width: 720px) {
+  .day { grid-template-columns: 1fr auto; grid-template-areas: "name actions" "recipe recipe"; gap: 8px 10px; padding: 10px 12px 12px; }
+  .day-name { grid-area: name; grid-column: auto; align-self: center; }
+  .day-actions { grid-area: actions; gap: 4px; }
+  .day-actions .icon { width: 32px; height: 32px; font-size: .85rem; border-radius: 9px; }
+  .day-recipe, .day-empty { grid-area: recipe; }
+  .day-empty { padding: 16px; }
+  .day-recipe h3 { font-size: 1rem; line-height: 1.3; }
+}
