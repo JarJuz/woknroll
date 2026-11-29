@@ -57,8 +57,8 @@ function overload(ex, it, last) {
   const fmt = (x) => String(x).replace('.', ',');
   if (!top) return allHit ? { text: `📈 Minule všechny série na ${target}+ opakování – přidej 1–2 opakování nebo zátěž.` } : null;
   const step = ['nohy', 'hyzde'].includes(ex.part) || /Deadlift|Squat|Leg_Press/.test(ex.key) ? 5 : ['biceps', 'triceps', 'ramena'].includes(ex.part) ? 1 : 2.5;
-  if (allHit) return { kg: top + step, text: `📈 Minule ${reps.join(', ')} opak. s ${fmt(top)} kg (cíl ${target}) – zkus dnes ${fmt(top + step)} kg.` };
-  return { kg: top, text: `🎯 Zůstaň na ${fmt(top)} kg a zkus přidat opakování (minule ${reps.join(', ')}, cíl ${target}). Pak přidáme váhu.` };
+  if (allHit) return { kg: top + step, top, text: `📈 Minule ${reps.join(', ')} opak. s ${fmt(top)} kg (cíl ${target}) – zkus dnes ${fmt(top + step)} kg.` };
+  return { kg: top, top, text: `🎯 Zůstaň na ${fmt(top)} kg a zkus přidat opakování (minule ${reps.join(', ')}, cíl ${target}). Pak přidáme váhu.` };
 }
 
 // ---------- odhad kalorií ----------
@@ -128,7 +128,7 @@ function exCard(p, date, it, i) {
   const lastSet = (j) => { const ls = last?.item.sets?.[j]; return ls && +ls.r ? (hold ? `${ls.r} s` : +ls.kg ? `${ls.r}×${String(ls.kg).replace('.', ',')}` : `${ls.r}×`) : '–'; };
   return `<div class="ex-card">${head}
     ${last || rec ? `<p class="muted small">${last ? `Minule ${dshort(last.d)}` : ''}${rec && !hold ? `${last ? ' · ' : ''}🏆 rekord ${num(rec.kg)} kg × ${rec.r} (1RM ≈ ${Math.round(rec.v)} kg)` : ''}</p>` : ''}
-    ${ov ? `<div class="overload">${esc(ov.text)}${ov.kg ? ` <button class="btn small" data-action="d-t-apply" data-i="${i}" data-kg="${ov.kg}">Použít</button>` : ''}</div>` : ''}
+    ${ov ? `<div class="overload">${esc(ov.text)}${ov.kg ? ` <button class="btn small" data-action="d-t-apply" data-i="${i}" data-kg="${ov.kg}" data-top="${ov.top}">Použít ${String(ov.kg).replace('.', ',')} kg</button>` : ''}</div>` : ''}
     <table class="sets"><thead><tr><th>#</th><th>Minule</th><th>${hold ? 'Sekund' : 'Opak.'}</th>${hold ? '' : '<th></th><th>Dnes kg</th>'}<th></th><th></th></tr></thead><tbody>
     ${(it.sets || []).map((s, j) => `<tr class="${s.done ? 'done' : ''}">
       <td>${j + 1}</td>
@@ -264,7 +264,7 @@ export async function trainingAction(a, el, p, date) {
     case 'd-t-pick': {
       const ex = exByKey(el.dataset.key);
       const last = history(p, ex.key, date)[0];
-      const sets = ex.cardio ? undefined : (last?.item.sets?.length ? last.item.sets.map((s) => ({ r: '', kg: s.kg ?? '' })) : [{ r: '', kg: '' }, { r: '', kg: '' }, { r: '', kg: '' }]);
+      const sets = ex.cardio ? undefined : (last?.item.sets?.length ? last.item.sets.map(() => ({ r: '', kg: '' })) : [{ r: '', kg: '' }, { r: '', kg: '' }, { r: '', kg: '' }]);
       w.items.push({ key: ex.key, ...(sets ? { sets } : { min: '' }) });
       save(p, date, w); closeTrainingModal(); toast(`+ ${ex.name}`); render(); return true;
     }
@@ -301,7 +301,17 @@ export async function trainingAction(a, el, p, date) {
     }
     case 'd-t-suggest': tv.suggest = { parts: [], place: 'posilovna', minutes: 45 }; render(); return true;
     case 'd-t-plates': tv.plates = { target: '', bar: 20 }; render(); setTimeout(() => document.getElementById('t-pl-kg')?.focus(), 50); return true;
-    case 'd-t-apply': { const kg = el.dataset.kg; for (const st of w.items[i].sets) if (!st.kg) st.kg = kg; save(p, date, w); toast(`Dnešní váha ${kg} kg`); render(); return true; }
+    case 'd-t-apply': {
+      const kg = +el.dataset.kg, top = +el.dataset.top;
+      const last = history(p, w.items[i].key, date)[0];
+      let n = 0;
+      w.items[i].sets.forEach((st, j) => {
+        const lastKg = +last?.item.sets?.[j]?.kg || 0;
+        const warmup = (lastKg && lastKg < top) || (+st.kg && +st.kg < top); // rozcvičková série – nech být
+        if (!warmup) { st.kg = String(kg); n++; }
+      });
+      save(p, date, w); toast(`✓ ${String(kg).replace('.', ',')} kg do ${n} ${n === 1 ? 'série' : n < 5 ? 'sérií' : 'sérií'}`); render(); return true;
+    }
     case 'd-t-tpl': {
       const t = templatesFor(p).find((x) => x.id === el.dataset.id); if (!t) return true;
       if (w.items.length && !confirm(`Přidat „${t.name}“ k dnešnímu tréninku?`)) return true;
