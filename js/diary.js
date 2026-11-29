@@ -693,7 +693,10 @@ export async function diaryAction(a, el) {
       const p = person(); const list = entriesOf(p, dv.date); if (!list.length) return true;
       dv.nutrBusy = true; dv.nutrErr = ''; render();
       try {
-        const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k) });
+        const sp = suppTotals(p, extraOf(p, dv.date).suppSkip || {});
+        const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k),
+          targets: NUTRIENTS.map((n) => `${n.label} ${nutrientTarget(n, p)} ${n.unit}`).join(', '),
+          supps: NUTRIENTS.filter((n) => sp[n.k]).map((n) => `${n.label} ${fmtN(sp[n.k])} ${n.unit}`).join(', '), pregnant: pregWeekNow(p) != null });
         setExtra(p, dv.date, { ...extraOf(p, dv.date), nutr: { sig: nutrSig(list), v } });
       } catch (e) { dv.nutrErr = e.message; }
       dv.nutrBusy = false; render(); return true;

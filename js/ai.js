@@ -285,12 +285,14 @@ Vrať POUZE JSON: {"verdict":"ok|pozor|ne","why":"","tip":""}`, 0.2);
 }
 
 // ---------- Gemini: vitamíny a minerály za den ----------
-export async function analyzeNutrients({ settings, items, keys }) {
+export async function analyzeNutrients({ settings, items, keys, targets = null, supps = '', pregnant = false }) {
   const r = await callGemini(settings, `Odhadni, kolik níže uvedené jídlo za den obsahuje těchto živin: ${keys.join(', ')}.
 Jídlo (název a gramy): ${items.map((x) => `${x.name}${x.grams ? ` ${Math.round(x.grams)} g` : ''}`).join('; ')}.
 - Používej typické hodnoty českých potravin; jodidovanou sůl počítej jen tam, kde se běžně solí.
 - Jednotky: folat µg (DFE), jod µg, zelezo mg, vapnik mg, omega3 mg (EPA+DHA), vitd µg, vlaknina g.
-- tips: 2–3 krátké tipy česky, čím jednoduše doplnit to, čeho je nejméně (běžné potraviny z českého obchodu).
+- tips: 2–3 krátké tipy česky (tykej), čím jednoduše doplnit živiny, kterých bude i po započtení doplňků NEJMÉNĚ vůči cíli. Na živiny, které doplňky už pokrývají, tipy nedávej.
+  ${targets ? `Denní cíle: ${targets}.` : ''} ${supps ? `Doplňky stravy dnes dodají navíc: ${supps}.` : 'Žádné doplňky nebere.'}
+  Konkrétní běžné potraviny z českého obchodu a ke každé, co doplní (např. „k večeři kus lososa → omega-3 a vitamin D“). Ryby a ořechy nepleť dohromady. Den nemusí být u konce – formuluj to jako tip na zbytek dne nebo na zítra.${pregnant ? ' Je těhotná: jen potraviny bezpečné v těhotenství (žádná játra, tuňák max. občas, ryby propečené).' : ''}
 Vrať POUZE JSON: {"folat":0,"jod":0,"zelezo":0,"vapnik":0,"omega3":0,"vitd":0,"vlaknina":0,"tips":[""]}`, 0.2);
   const out = { tips: (Array.isArray(r?.tips) ? r.tips : []).map(String).slice(0, 3) };
   keys.forEach((k) => { out[k] = Math.max(0, +r?.[k] || 0); });

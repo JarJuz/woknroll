@@ -1,2 +1,2 @@
 // Generuje tools/write_version.sh před každým commitem – needitovat ručně.
-export const VERSION = { n: 44, date: '2026-11-29 15:32' };
+export const VERSION = { n: 45, date: '2026-11-29 15:37' };
