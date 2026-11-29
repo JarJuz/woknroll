@@ -39,6 +39,8 @@ const empty = () => ({
   foods: [],          // nedávné / vlastní potraviny do deníku (hodnoty na 100 g)
   combos: [],         // „moje jídla“ – uložené kombinace položek deníku
   weights: {},        // idOsoby -> [{d: datum, kg}]
+  wtemplates: [],     // tréninkové dny {id, pid (osoba), name, items:[{key, sets, reps}]}
+  customExercises: [], // vlastní cviky {key, name, part, eq, cardio?, hold?}
   history: [],        // [{d: datum, id}] – uvařená jídla (pro měsíční přehled)
   spend: {},          // 'RRRR-MM' -> {spent, saved} – odškrtnuté (koupené) položky nákupu
 });

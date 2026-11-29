@@ -101,9 +101,52 @@ export const EXERCISES = [
   E('Rope_Jumping', 'Švihadlo', 'kardio', 'doma', 'ne', { cardio: 11 }),
   E('One-Arm_Kettlebell_Swings', 'Kettlebell swing', 'kardio', 'činky', 'ne', { cardio: 9.8 }),
   E(null, 'Plavání', 'kardio', 'doma', 'ok', { cardio: 6 }),
+  // těhotenství, rozcvička a protažení (bez fotek, postup v exercise-steps-cs.js)
+  E(null, 'Kegelovy cviky (pánevní dno)', 'bricho', 'doma', 'ok', { hold: true }),
+  E(null, 'Kočka–kráva', 'zada', 'doma', 'ok', { hold: true }),
+  E(null, 'Bird dog (diagonální zvedání)', 'bricho', 'doma', 'ok'),
+  E(null, 'Kliky na kolenou', 'hrudnik', 'doma', 'ok'),
+  E(null, 'Dřep s oporou o židli', 'nohy', 'doma', 'ok'),
+  E(null, 'Unožování vleže na boku', 'hyzde', 'doma', 'ok'),
+  E(null, 'Přítahy gumy vsedě', 'zada', 'doma', 'ok'),
+  E(null, 'Protažení boků (motýlek)', 'nohy', 'doma', 'ok', { hold: true }),
+  E(null, 'Protažení hrudníku ve dveřích', 'hrudnik', 'doma', 'ok', { hold: true }),
+  E(null, 'Protažení zadní strany stehen', 'nohy', 'doma', 'ok', { hold: true }),
+  E(null, 'Protažení kyčelních flexorů (výpad)', 'nohy', 'doma', 'ok', { hold: true }),
+  E(null, 'Dětská pozice (protažení zad)', 'zada', 'doma', 'ok', { hold: true }),
   E(null, 'Jóga / protahování', 'kardio', 'doma', 'ok', { cardio: 2.5 }),
 ];
-export const exByKey = (k) => EXERCISES.find((e) => e.key === k);
+// Vlastní cviky uživatele (ze stavu appky) – nastavuje training.js
+let CUSTOM = [];
+export const setCustomExercises = (list) => { CUSTOM = (list || []).map((c) => ({ id: null, preg: 'ok', ...c, custom: true })); };
+export const allExercises = () => [...EXERCISES, ...CUSTOM];
+export const exByKey = (k) => EXERCISES.find((e) => e.key === k) || CUSTOM.find((e) => e.key === k);
+// cviky s výdrží (sekundy místo opakování)
+export const isHold = (ex) => !!ex?.hold || ex?.key === 'Plank' || ex?.key === 'Side_Bridge';
+
+// Vestavěné tréninkové dny (navíc k vlastním uloženým)
+export const BUILTIN_TEMPLATES = [
+  { id: 'b-preg1', name: '🤰 Pánevní dno a dech (10 min)', preg: true, items: [
+    { key: 'Kegelovy cviky (pánevní dno)', sets: 3, reps: '10 × 5 s' }, { key: 'Kočka–kráva', sets: 2, reps: '10' },
+    { key: 'Bird dog (diagonální zvedání)', sets: 2, reps: '8 na stranu' }, { key: 'Dětská pozice (protažení zad)', sets: 1, reps: '60 s' } ] },
+  { id: 'b-preg2', name: '🤰 Lehké posilování celé tělo (20 min)', preg: true, items: [
+    { key: 'Dřep s oporou o židli', sets: 3, reps: '12' }, { key: 'Kliky na kolenou', sets: 3, reps: '8–10' },
+    { key: 'Přítahy gumy vsedě', sets: 3, reps: '12' }, { key: 'Unožování vleže na boku', sets: 2, reps: '12 na stranu' },
+    { key: 'Side_Lateral_Raise', sets: 2, reps: '12 (lehké činky)' }, { key: 'Kegelovy cviky (pánevní dno)', sets: 2, reps: '10 × 5 s' } ] },
+  { id: 'b-stretch', name: '🧘 Protažení po tréninku (10 min)', items: [
+    { key: 'Protažení hrudníku ve dveřích', sets: 1, reps: '30 s na stranu' }, { key: 'Protažení zadní strany stehen', sets: 1, reps: '30 s na stranu' },
+    { key: 'Protažení kyčelních flexorů (výpad)', sets: 1, reps: '30 s na stranu' }, { key: 'Protažení boků (motýlek)', sets: 1, reps: '45 s' },
+    { key: 'Dětská pozice (protažení zad)', sets: 1, reps: '60 s' } ] },
+];
+// Kotouče a osy pro kalkulačku
+export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+export const BARS = [{ kg: 20, label: 'Olympijská osa 20 kg' }, { kg: 15, label: 'Dámská osa 15 kg' }, { kg: 10, label: 'EZ / krátká osa 10 kg' }];
+export function platesPerSide(target, bar) {
+  let rest = (target - bar) / 2; const out = [];
+  if (rest < 0) return null;
+  for (const pl of PLATES) while (rest >= pl - 1e-9) { out.push(pl); rest = Math.round((rest - pl) * 100) / 100; }
+  return { plates: out, missing: rest };
+}
 export const PREG_LABEL = { ok: '', pozor: '🤰 opatrně', ne: '🤰 nevhodné' };
 export const PREG_NOTE = { pozor: 'V těhotenství opatrně: lehčí váha, bez zadržování dechu, od 2. trimestru ne dlouho vleže na zádech.', ne: 'V těhotenství se nedoporučuje (tlak na břicho, vleže na zádech, náraz nebo velká zátěž páteře).' };
 // Odhad 1RM (Epley) – pro rekordy a graf pokroku

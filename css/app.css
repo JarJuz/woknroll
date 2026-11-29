@@ -477,3 +477,15 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 .sg-list { padding-left: 20px; display: grid; gap: 6px; }
 @media (max-width: 520px) { .train-sum .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .brand span { white-space: nowrap; }
+
+/* tréninkové dny, minule, návrh váhy, kotouče */
+.tpl-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tpl { display: inline-flex; align-items: center; gap: 2px; }
+.tpl .chip { font-size: .9rem; }
+.sets td.last { color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.overload { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); border-radius: 10px; padding: 8px 10px; margin: 8px 0 4px; font-size: .86rem; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.custom-ex { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; margin: 8px 0; display: grid; gap: 8px; }
+.bar-vis { display: flex; align-items: center; gap: 3px; margin: 14px 0; min-height: 110px; overflow-x: auto; }
+.bar-end { width: 14px; height: 26px; background: #888; border-radius: 3px; }
+.bar-rod { flex: 1; min-width: 60px; height: 12px; background: linear-gradient(#bbb, #888); border-radius: 3px; }
+.plate { width: 26px; border-radius: 5px; display: grid; place-items: center; font-size: .62rem; font-weight: 800; color: #fff; text-shadow: 0 0 2px #000; writing-mode: vertical-rl; flex-shrink: 0; }
