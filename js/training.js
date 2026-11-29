@@ -3,6 +3,7 @@
 // Uložení: stejné úložiště jako deník (klíč „idOsoby|datum|w“).
 import { EXERCISES, PARTS, exByKey, imgUrl, DB_BASE, PREG_LABEL, PREG_NOTE, est1RM } from './exercises.js';
 import { pregWeekNow } from './nutrition.js';
+import { STEPS_CS } from './exercise-steps-cs.js';
 import { timers, updateTimers, unlockAudio } from './cook.js';
 
 let ctx = null; // z diary.js: S, esc, num, toast, render, todayISO, getRaw, setRaw, keys, lineChart, suggestWorkout, translate
@@ -145,7 +146,7 @@ export function viewTrainingModal(p) {
       ${isPreg && ex.preg !== 'ok' ? `<p class="preg-note small">🤰 ${PREG_NOTE[ex.preg]}</p>` : ''}
       <h3>Jak na to</h3>
       ${d.loading ? '<p class="muted"><span class="spin dark"></span> Načítám postup…</p>' : steps?.length ? `<ol class="steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '<p class="muted">Postup pro tento cvik v databázi není.</p>'}
-      ${!trCache[ex.key] && d.steps?.length ? `<button class="btn small" data-action="d-t-translate" ${d.busy ? 'disabled' : ''}>${d.busy ? '<span class="spin dark"></span> Překládám…' : '🇨🇿 Přeložit do češtiny'}</button>` : ''}
+      ${!d.cs && !trCache[ex.key] && d.steps?.length ? `<button class="btn small" data-action="d-t-translate" ${d.busy ? 'disabled' : ''}>${d.busy ? '<span class="spin dark"></span> Překládám…' : '🇨🇿 Přeložit do češtiny'}</button>` : ''}
       <p><a class="btn ghost small" href="https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} správná technika`)}" target="_blank" rel="noopener">▶ Videa se správnou technikou (YouTube)</a></p>
       ${pts.length ? `<h3>${ex.cardio ? 'Minuty' : 'Pokrok (odhad 1RM, kg)'}</h3>${ctx.lineChart(pts, { unit: ex.cardio ? 'min' : 'kg' })}` : ''}
       ${d.fromPicker ? `<button class="btn primary big wide" data-action="d-t-pick" data-key="${esc(ex.key)}">+ Přidat do tréninku</button>` : ''}`);
@@ -202,10 +203,11 @@ export async function trainingAction(a, el, p, date) {
     }
     case 'd-t-detail': {
       const key = el.dataset.key; const ex = exByKey(key);
-      tv.detail = { key, fromPicker: el.dataset.from === 'pick', loading: !!ex.id && !trCache[key], steps: null };
+      const cs = ex.id && STEPS_CS[ex.id];
+      tv.detail = { key, fromPicker: el.dataset.from === 'pick', loading: !!ex.id && !cs && !trCache[key], steps: cs || null, cs: !!cs };
       if (tv.pick && el.dataset.from === 'pick') tv.backToPick = tv.pick;
       tv.pick = null; render();
-      if (ex.id) { try { const d = await loadDb(); tv.detail.steps = d[ex.id]?.instructions || []; } catch { tv.detail.steps = []; } tv.detail.loading = false; render(); }
+      if (ex.id && !tv.detail.cs) { try { const d = await loadDb(); tv.detail.steps = d[ex.id]?.instructions || []; } catch { tv.detail.steps = []; } tv.detail.loading = false; render(); }
       return true;
     }
     case 'd-t-translate': {

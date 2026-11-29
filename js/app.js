@@ -85,7 +85,7 @@ document.addEventListener('click', async (e) => {
     case 'check-update': {
       toast('Kontroluji…');
       try {
-        const txt = await (await fetch('js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', 'js/training.js', 'js/exercises.js', 'js/foods-basic.js', { cache: 'no-store' })).text();
+        const txt = await (await fetch('js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', 'js/training.js', 'js/exercises.js', 'js/foods-basic.js', 'js/exercise-steps-cs.js', { cache: 'no-store' })).text();
         const n = +(txt.match(/n:\s*(\d+)/) || [])[1];
         if (n > VERSION.n) { toast(`Načítám verzi ${n}…`); await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); location.reload(); }
         else toast(`✓ Máte nejnovější verzi ${VERSION.n}`);
