@@ -1,41 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ve formě – vidlička × činka (jídlo + trénink) -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffb347"/>
-      <stop offset="1" stop-color="#f2613f"/>
-    </linearGradient>
-    <linearGradient id="cake" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffe7b8"/>
-      <stop offset="1" stop-color="#f6c77a"/>
+      <stop offset="0" stop-color="#2DD4BF"/>
+      <stop offset="1" stop-color="#0E7490"/>
     </linearGradient>
   </defs>
-  <!-- pozadí -->
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <circle cx="420" cy="92" r="34" fill="#fff" opacity=".18"/>
-  <circle cx="78" cy="430" r="22" fill="#fff" opacity=".16"/>
-  <!-- bábovka / forma -->
-  <ellipse cx="248" cy="392" rx="150" ry="26" fill="#9c3a1d" opacity=".25"/>
-  <path d="M110 360 L138 214 Q248 176 358 214 L386 360 Q248 404 110 360 Z" fill="url(#cake)" stroke="#7a3a18" stroke-width="10" stroke-linejoin="round"/>
-  <!-- rýhy formy -->
-  <g stroke="#d99a4a" stroke-width="10" stroke-linecap="round" fill="none">
-    <path d="M170 222 L156 366"/><path d="M212 212 L206 378"/><path d="M254 210 L254 382"/><path d="M296 212 L302 378"/><path d="M338 222 L352 366"/>
-  </g>
-  <!-- čokoládová poleva -->
-  <path d="M132 232 Q248 186 364 232 L360 252 Q346 270 334 250 Q318 280 300 252 Q284 276 266 254 Q250 282 232 254 Q214 278 198 252 Q180 280 164 250 Q150 270 136 252 Z" fill="#6b3418"/>
-  <!-- obličej -->
-  <circle cx="212" cy="304" r="11" fill="#5a2a12"/>
-  <circle cx="290" cy="304" r="11" fill="#5a2a12"/>
-  <path d="M222 332 Q251 356 280 332" fill="none" stroke="#5a2a12" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="190" cy="328" r="12" fill="#ff8f7a" opacity=".6"/>
-  <circle cx="312" cy="328" r="12" fill="#ff8f7a" opacity=".6"/>
-  <!-- srdíčko nahoře -->
-  <path d="M250 196 C226 172 196 186 206 212 C214 232 250 246 250 246 C250 246 286 232 294 212 C304 186 274 172 250 196 Z" fill="#e8322f" stroke="#7a1a14" stroke-width="7"/>
+  <rect width="512" height="512" rx="115" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="160" fill="none" stroke="#fff" stroke-width="14" opacity=".28"/>
   <!-- činka -->
-  <g transform="translate(372 384) rotate(-28)">
-    <rect x="-62" y="-8" width="124" height="16" rx="8" fill="#3b3f4a"/>
-    <rect x="-74" y="-30" width="22" height="60" rx="8" fill="#2b2f38"/>
-    <rect x="52" y="-30" width="22" height="60" rx="8" fill="#2b2f38"/>
-    <rect x="-90" y="-20" width="18" height="40" rx="7" fill="#4a505e"/>
-    <rect x="72" y="-20" width="18" height="40" rx="7" fill="#4a505e"/>
+  <g transform="rotate(-45 256 256)" fill="#fff">
+    <rect x="245" y="150" width="22" height="212" rx="11"/>
+    <rect x="196" y="164" width="120" height="40" rx="14"/>
+    <rect x="214" y="136" width="84" height="30" rx="12"/>
+    <rect x="196" y="308" width="120" height="40" rx="14"/>
+    <rect x="214" y="346" width="84" height="30" rx="12"/>
+  </g>
+  <!-- vidlička -->
+  <g transform="rotate(45 256 256)" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 236 V392" stroke-width="24"/>
+    <path d="M212 118 V184 Q212 232 256 232 Q300 232 300 184 V118" stroke-width="20"/>
+    <path d="M256 118 V200" stroke-width="20"/>
   </g>
 </svg>
