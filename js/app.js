@@ -1,6 +1,6 @@
 // Ve formě – vstupní bod: vykreslení, obsluha tlačítek a událostí, synchronizace, aktualizace.
 import { update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal, suggestWorkout, translateSteps } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl, estimateNutrition, readNutritionLabel, estimateFromPhoto, suggestNextMeal, suggestWorkout, translateSteps, estimateDay, canEatPregnant, analyzeNutrients } from './ai.js';
 import { initDiary, setDiarySync, viewDiary, viewDiaryModal, diaryAction, diaryInput, diaryChange, diaryModalOpen, diaryKeydown, closeDiaryModal } from './diary.js';
 import { VERSION } from './version.js';
 import { lunchKcal, pregWeekNow } from './nutrition.js';
@@ -282,7 +282,9 @@ document.addEventListener('submit', (e) => {
       const sex = f.get(`psex-${i}`) === 'f' ? 'f' : 'm';
       const preg = sex === 'f' && !!f.get(`ppreg-${i}`);
       const wk = +f.get(`pweek-${i}`);
+      const keepDue = preg && p.dueDate && (!wk || wk === pregWeekNow(p)); // změněný týden ručně → termín porodu už neplatí
       return {
+        ...p, dueDate: keepDue ? p.dueDate : null, lunchKcal: null, // zachová i další údaje osoby (nevolnost, váha před těhotenstvím…)
         id: p.id || `osoba${Date.now().toString(36)}${i}`,
         name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, sex,
         age: +f.get(`page-${i}`) || p.age, height: +f.get(`ph-${i}`) || p.height, weight: +f.get(`pw-${i}`) || p.weight,
@@ -362,7 +364,7 @@ import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) 
 // seznam souborů appky (stejný jako offline paměť v sw.js – jediné místo, kde se udržuje)
 const APP_FILES = ['index.html', 'manifest.json', 'css/app.css', 'data/deals.json', 'icons/logo.svg',
   ...['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
-    'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'firebase-config'].map((m) => `js/${m}.js`)];
+    'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'pregnancy', 'firebase-config'].map((m) => `js/${m}.js`)];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {
@@ -387,7 +389,10 @@ initDiary({ S, update, render: () => render(), toast, esc, num, todayISO, getRec
   suggest: (o) => suggestNextMeal({ settings: S().settings, ...o }),
   isDictating: (t) => isDictating(t),
   suggestWorkout: (o) => suggestWorkout({ settings: S().settings, ...o }),
-  translate: (steps) => translateSteps({ settings: S().settings, steps }) });
+  translate: (steps) => translateSteps({ settings: S().settings, steps }),
+  estimateDay: (o) => estimateDay({ settings: S().settings, ...o }),
+  canEat: (o) => canEatPregnant({ settings: S().settings, ...o }),
+  nutrients: (o) => analyzeNutrients({ settings: S().settings, ...o }) });
 
 document.getElementById('ver').textContent = `v${VERSION.n}`;
 setRender(render);

@@ -251,10 +251,49 @@ export async function suggestNextMeal({ settings, mealLabel, remaining, eatenTod
 - ${person.goal === 'lose' ? 'Cílem je hubnutí – sytá jídla s hodně bílkovinami a zeleninou.' : 'Vyvážené jídlo.'}
 - Máme rádi: ${settings.likes}. Nikdy nepoužívej: ${settings.avoid}.
 ${anyPregnant([person]) ? PREGNANCY_PROMPT : ''}
-- Každá možnost ať se vejde do zbývajících kalorií (pokud zbývá málo, navrhni lehkou variantu).
+${person.nausea ? '- Má teď těhotenské nevolnosti: navrhuj jídla, která se obvykle snáší dobře – menší porce, suchá (krekry, rohlík, rýže, brambory), studená nebo málo voňavá jídla, ne tučná ani kořeněná.\n' : ''}- Každá možnost ať se vejde do zbývajících kalorií (pokud zbývá málo, navrhni lehkou variantu).
 Vrať POUZE JSON pole 3 objektů: [{"title":"krátký název","desc":"1 věta co a jak","items":[{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]}]`, 0.9);
   const arr = (Array.isArray(r) ? r : r?.options || []).filter((o) => o && o.items);
   return arr.map((o) => ({ title: String(o.title || 'Návrh'), desc: String(o.desc || ''), items: cleanItems(o.items) }));
+}
+
+// ---------- Gemini: celý den jednou větou ----------
+export async function estimateDay({ settings, text, planned }) {
+  const r = await callGemini(settings, `Člověk popsal, co dnes snědl: „${text}“.
+Rozděl to na jednotlivé položky a každou přiřaď k jídlu dne: snidane, svacina1 (dopolední svačina), obed, svacina2 (odpolední svačina), vecere, jine (ostatní, např. sladkost nebo pití mimo jídla).
+- Když jídlo dne není řečeno, odhadni ho podle pořadí a typu jídla.
+- U každé položky odhadni běžné české množství v gramech (pokud není uvedeno) a kalorie, bílkoviny, sacharidy a tuky pro TO množství. Názvy česky.
+- Jídla z řetězců (McDonald's, KFC…): oficiální hodnoty pro ČR, pokud je znáš.
+${planned ? `- Pokud zmíní „oběd z plánu“ / „naplánovaný oběd“, je to: ${planned.name}, porce ${Math.round(planned.kcal)} kcal, B ${Math.round(planned.p)} g, S ${Math.round(planned.c)} g, T ${Math.round(planned.f)} g (grams = 0).` : ''}
+Vrať POUZE JSON pole: [{"meal":"snidane","name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]`, 0.2);
+  const meals = ['snidane', 'svacina1', 'obed', 'svacina2', 'vecere', 'jine'];
+  const arr = Array.isArray(r) ? r : r?.items || [];
+  return cleanItems(arr).map((x, i) => ({ ...x, meal: meals.includes(arr.filter((y) => y && y.name)[i]?.meal) ? arr.filter((y) => y && y.name)[i].meal : 'jine' }));
+}
+
+// ---------- Gemini: můžu tohle jíst v těhotenství? ----------
+export async function canEatPregnant({ settings, food, week }) {
+  const r = await callGemini(settings, `Těhotná žena (${week}. týden) se ptá, jestli může jíst: „${food}“.
+Odpověz podle běžných doporučení (NHS, česká gynekologická praxe) – listerie, toxoplazma, salmonela, rtuť, vitamin A, kofein, alkohol.
+- verdict: "ok" (v pořádku), "pozor" (jen za podmínek nebo s mírou), "ne" (nedoporučuje se).
+- why: 1–2 krátké věty proč, česky, bez strašení.
+- tip: krátká bezpečná varianta nebo jak to upravit (může být prázdné).
+Vrať POUZE JSON: {"verdict":"ok|pozor|ne","why":"","tip":""}`, 0.2);
+  const v = ['ok', 'pozor', 'ne'].includes(r?.verdict) ? r.verdict : 'pozor';
+  return { v, why: String(r?.why || ''), tip: String(r?.tip || '') };
+}
+
+// ---------- Gemini: vitamíny a minerály za den ----------
+export async function analyzeNutrients({ settings, items, keys }) {
+  const r = await callGemini(settings, `Odhadni, kolik níže uvedené jídlo za den obsahuje těchto živin: ${keys.join(', ')}.
+Jídlo (název a gramy): ${items.map((x) => `${x.name}${x.grams ? ` ${Math.round(x.grams)} g` : ''}`).join('; ')}.
+- Používej typické hodnoty českých potravin; jodidovanou sůl počítej jen tam, kde se běžně solí.
+- Jednotky: folat µg (DFE), jod µg, zelezo mg, vapnik mg, omega3 mg (EPA+DHA), vitd µg, vlaknina g.
+- tips: 2–3 krátké tipy česky, čím jednoduše doplnit to, čeho je nejméně (běžné potraviny z českého obchodu).
+Vrať POUZE JSON: {"folat":0,"jod":0,"zelezo":0,"vapnik":0,"omega3":0,"vitd":0,"vlaknina":0,"tips":[""]}`, 0.2);
+  const out = { tips: (Array.isArray(r?.tips) ? r.tips : []).map(String).slice(0, 3) };
+  keys.forEach((k) => { out[k] = Math.max(0, +r?.[k] || 0); });
+  return out;
 }
 
 // ---------- Gemini: návrh tréninku ----------

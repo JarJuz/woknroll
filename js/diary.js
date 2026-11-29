@@ -3,6 +3,7 @@
 // Data: localStorage (offline) + Firestore households/domov/diary/{RRRR-MM}, klíč „idOsoby|datum“.
 import { dailyKcal, personFactor, pregWeekNow, trainingBonus } from './nutrition.js';
 import { BASIC_FOODS } from './foods-basic.js';
+import { NUTRIENTS, VERDICT, foodWarnings, nutrientTarget, pregnancyAction, pregnancyChange, pregnancyKeydown, viewPregnancy } from './pregnancy.js';
 import { burnedFor, initTraining, viewTraining, viewTrainingModal, trainingAction, trainingChange, trainingInput, trainingModalOpen, closeTrainingModal, trainingBack } from './training.js';
 
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
@@ -26,7 +27,7 @@ let syncApi = null;  // sync.js (po přihlášení)
 const watching = {}; // RRRR-MM -> unsubscribe
 let syncErr = '';
 
-const dv = { person: null, date: null, add: null, edit: null, suggest: null, mode: 'food' };
+const dv = { person: null, date: null, add: null, edit: null, suggest: null, day: null, mode: 'food', quick: {} };
 const iso = (d) => d.toISOString().slice(0, 10);
 const shiftDay = (date, n) => { const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 
@@ -272,6 +273,53 @@ async function startScan() {
 }
 function stopScan() { try { scanner?.stop(); } catch {} scanner = null; }
 
+// ---------- časté potraviny: co se v daném jídle za posledních 6 týdnů zapisovalo aspoň 2× ----------
+function frequentByMeal(p) {
+  const by = {};
+  for (let i = 1; i <= 42; i++) {
+    for (const e of entriesOf(p, shiftDay(dv.date, -i))) {
+      const m = (by[e.meal] ||= new Map()); const k = nrm(e.name);
+      const o = m.get(k); if (o) o.n++; else m.set(k, { n: 1, e }); // první nalezený = nejnovější (aktuální gramáž)
+    }
+  }
+  const today = entriesOf(p, dv.date);
+  const out = {};
+  for (const [meal, m] of Object.entries(by)) {
+    const have = new Set(today.filter((e) => e.meal === meal).map((e) => nrm(e.name)));
+    out[meal] = [...m.entries()].filter(([k, o]) => o.n >= 2 && !have.has(k)).sort((a, b) => b[1].n - a[1].n).slice(0, 4).map(([, o]) => o.e);
+  }
+  return out;
+}
+
+// ---------- vitamíny a minerály dne (odhad přes Gemini, uloží se ke dni) ----------
+const nutrSig = (list) => list.map((e) => `${e.name}:${Math.round(e.grams || 0)}:${e.portion || ''}`).sort().join('|');
+function nutrHtml(p, list) {
+  const { esc } = ctx;
+  const x = extraOf(p, dv.date);
+  const saved = x.nutr;
+  const fresh = saved && saved.sig === nutrSig(list);
+  const preg = pregWeekNow(p) != null;
+  const g = dv.nutrBusy;
+  let body = '';
+  if (saved) {
+    body = NUTRIENTS.map((n) => {
+      const t = nutrientTarget(n, p); const v = +saved.v[n.k] || 0; const pct = Math.round((v / t) * 100);
+      return `<div class="mbar nutr"><div class="mbar-top"><span>${n.label}</span><span><b>${v >= 10 ? Math.round(v) : (Math.round(v * 10) / 10).toLocaleString('cs-CZ')}</b> / ${t} ${n.unit} <span class="muted">(${pct} %)</span></span></div>
+        <div class="mbar-track"><div class="mbar-fill ${pct < 50 ? 'low' : pct < 80 ? 'mid' : ''}" style="width:${Math.min(100, pct)}%"></div></div>
+        ${pct < 50 ? `<p class="muted small">Dobré zdroje: ${esc(n.src)}</p>` : ''}</div>`;
+    }).join('') + (saved.v.tips?.length ? `<ul class="pg-tips">${saved.v.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  }
+  return `<section class="diary-card">
+    <h3>🔬 Vitamíny a minerály dne</h3>
+    ${!list.length ? '<p class="muted small">Až zapíšeš jídlo, spočítám kyselinu listovou, jód, železo, vápník, omega-3, vitamin D a vlákninu.</p>' : `
+    ${body}
+    ${saved && !fresh ? '<p class="muted small">Jídlo dne se od výpočtu změnilo.</p>' : ''}
+    <button class="btn small ${saved ? 'ghost' : 'primary'}" data-action="d-nutr" ${g ? 'disabled' : ''}>${g ? '<span class="spin dark"></span> Počítám…' : saved ? '🔄 Přepočítat' : '🔬 Spočítat z dnešního jídla'}</button>
+    ${dv.nutrErr ? `<p class="err">${esc(dv.nutrErr)}</p>` : ''}
+    <p class="muted small">Odhad AI jen z jídla${preg ? ` – ${x.vit ? 'prenatální vitamíny (zaškrtnuté) se nepočítají, ty obvykle pokryjí kyselinu listovou, jód a často i D a DHA' : 'prenatální vitamíny se nepočítají'}` : ''}. Cíle: ${preg ? 'doporučení pro těhotné' : 'běžná denní doporučení'}.</p>`}
+  </section>`;
+}
+
 // ---------- pohledy ----------
 const bar = (val, max, label, unit = 'g') => {
   const pct = max ? Math.min(100, (val / max) * 100) : 0;
@@ -323,6 +371,9 @@ export function viewDiary() {
   if (!p) return '<p class="empty">Nejdřív si v Nastavení přidej osoby.</p>';
   dv.person = p.id;
   dv.date ||= ctx.todayISO();
+  const preg = pregWeekNow(p) != null;
+  if (dv.mode === 'preg' && !preg) dv.mode = 'food';
+  dv.quick = frequentByMeal(p);
   ensureWatch(dv.date.slice(0, 7));
   const list = entriesOf(p, dv.date);
   const tot = sum(list);
@@ -335,14 +386,14 @@ export function viewDiary() {
   const ring = Math.min(1, tot.kcal / (t.kcal || 1));
   return `
   <div class="diary-people">${ppl.map((x) => `<button class="chip ${x.id === p.id ? 'on' : ''}" data-action="d-person" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
-  <div class="seg">${[['food', '🍽️ Jídlo'], ['train', '🏋️ Trénink']].map(([k, l]) => `<button class="${dv.mode === k ? 'on' : ''}" data-action="d-mode" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="seg ${preg ? 'three' : ''}">${[['food', '🍽️ Jídlo'], ['train', '🏋️ Trénink'], ...(preg ? [['preg', '🤰 Těhotenství']] : [])].map(([k, l]) => `<button class="${dv.mode === k ? 'on' : ''}" data-action="d-mode" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="diary-date">
     <button class="icon" data-action="d-day" data-v="-1">◀</button>
     <b>${esc(dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1))}</b>
     <button class="icon" data-action="d-day" data-v="1" ${dv.date >= today ? 'disabled' : ''}>▶</button>
   </div>
   ${syncErr === 'perm' ? '<p class="err">Deník se neukládá do cloudu – ve Firebase je potřeba aktualizovat pravidla (Nastavení appky to popisuje v nápovědě). Zatím se ukládá jen v tomto zařízení.</p>' : ''}
-  ${dv.mode === 'train' ? viewTraining(p, dv.date) : `
+  ${dv.mode === 'train' ? viewTraining(p, dv.date) : dv.mode === 'preg' ? viewPregnancy(p, ctx) : `
   <section class="diary-sum">
     <div class="ring" style="--p:${ring}"><div><b>${Math.round(Math.abs(left))}</b><span>${left >= 0 ? 'kcal zbývá' : 'kcal navíc'}</span></div></div>
     <div class="diary-bars">
@@ -353,7 +404,8 @@ export function viewDiary() {
     </div>
   </section>
   ${t.bonus ? `<p class="muted small train-bonus">🏋️ Cíl dne je navýšený o <b>+${t.bonus} kcal</b> z tréninku${p.goal === 'lose' ? ' (při hubnutí se počítá 80 % spálených)' : ''}.</p>` : ''}
-  <button class="btn wide" data-action="d-suggest">💡 Co ještě sníst? <span class="muted">(návrh podle zbytku dne)</span></button>
+  ${p.nausea ? '<p class="muted small train-bonus">🤢 Režim nevolností: návrhy jídel budou šetrnější. Tipy najdeš v záložce 🤰.</p>' : ''}
+  <div class="row two-btn"><button class="btn" data-action="d-day-open">📝 Celý den naráz</button><button class="btn" data-action="d-suggest">💡 Co ještě sníst?</button></div>
   ${MEALS.map((m) => {
     const items = list.filter((e) => e.meal === m.id);
     const s = sum(items);
@@ -363,14 +415,17 @@ export function viewDiary() {
         ${!items.length && entriesOf(p, shiftDay(dv.date, -1)).some((e) => e.meal === m.id) ? `<button class="btn small ghost" data-action="d-copy" data-meal="${m.id}" title="Zkopírovat ze včerejška">📋 Jako včera</button>` : ''}
         <button class="btn small" data-action="d-add" data-meal="${m.id}">+ Přidat</button></div>
       ${m.id === 'obed' && planned && !items.some((e) => e.ref === planned.id) ? `<button class="plan-lunch" data-action="d-plan" data-id="${planned.id}">🍽️ Přidat oběd z plánu: <b>${esc(planned.name)}</b> (${num(personFactor(p, planned))}× porce ≈ ${Math.round(planned.kcal * personFactor(p, planned))} kcal)</button>` : ''}
-      ${items.length ? `<ul class="entries">${items.map((e) => `<li data-action="d-edit" data-id="${esc(e.id)}">
+      ${(dv.quick[m.id] || []).length ? `<div class="quick-row">${dv.quick[m.id].map((q, i) => `<button class="chip small" data-action="d-quick" data-meal="${m.id}" data-i="${i}" title="Přidat stejné množství jako minule">+ ${esc(q.name)} <span class="muted">${Math.round(q.kcal)}</span></button>`).join('')}</div>` : ''}
+      ${items.length ? `<ul class="entries">${items.map((e) => { const wn = preg ? foodWarnings(e.name) : []; return `<li data-action="d-edit" data-id="${esc(e.id)}">
         <span class="en-name">${esc(e.name)}${e.grams ? ` <span class="muted">${Math.round(e.grams)} g</span>` : e.portion ? ` <span class="muted">${num(e.portion)}× porce</span>` : ''}</span>
         <span class="en-kcal">${Math.round(e.kcal)} kcal</span>
         <span class="en-macro muted">B ${Math.round(e.p)} · S ${Math.round(e.c)} · T ${Math.round(e.f)}</span>
-      </li>`).join('')}</ul>` : ''}
+        ${wn.length ? `<span class="en-warn ${wn[0].v}">${VERDICT[wn[0].v].icon} ${esc(wn.map((w) => w.name).join(', '))} – klepni pro detail</span>` : ''}
+      </li>`; }).join('')}</ul>` : ''}
     </section>`;
   }).join('')}
   ${checklistHtml(p)}
+  ${nutrHtml(p, list)}
   ${weightHtml(p)}
   ${weekHtml(p, t)}
   <p class="muted small">Cíl: ${t.kcal} kcal, ${t.p} g bílkovin, ${t.c} g sacharidů, ${t.f} g tuků denně (z profilu v Nastavení). Hodnoty potravin z Open Food Facts nebo odhad – berte je orientačně.</p>`}`;
@@ -396,6 +451,23 @@ export function viewDiaryModal() {
         ${g.options && !g.busy ? '<button class="btn ghost small" data-action="d-suggest-go">🔄 Jiné návrhy</button>' : ''}
       </div></div></div>`;
   }
+  if (dv.day) {
+    const d = dv.day; const dict = ctx.isDictating('d-day-text');
+    const tot = (d.items || []).reduce((a, x) => a + x.kcal, 0);
+    return `<div class="overlay" data-action="d-close-bg"><div class="modal sheet" role="dialog"><div class="grabber"></div>
+      <button class="close" data-action="d-close">✕</button>
+      <div class="modal-body"><h2>📝 Celý den naráz <span class="muted small">· ${esc(person().name)}</span></h2>
+        <label class="fld">Napiš nebo nadiktuj, co jsi dnes jedl/a<textarea id="d-day-text" rows="4" placeholder="např. ráno 2 rohlíky se šunkou a kafe s mlékem, svačina jogurt a jablko, oběd z plánu, večer 3 vajíčka a chleba">${esc(d.text || '')}</textarea></label>
+        <div class="row">
+          <button class="btn ${dict ? 'rec' : ''}" data-action="dictate" data-target="d-day-text">${dict ? '⏹ Zastavit' : '🎤 Diktovat'}</button>
+          <button class="btn primary" data-action="d-day-go" ${d.busy || dict ? 'disabled' : ''}>${d.busy ? '<span class="spin"></span> Rozděluji…' : '✨ Rozdělit do jídel'}</button>
+        </div>
+        ${dict ? '<p class="muted small">🔴 Poslouchám… pak klepni na Zastavit a Rozdělit.</p>' : ''}
+        ${d.err ? `<p class="err">${esc(d.err)}</p>` : ''}
+        ${d.items ? (d.items.length ? MEALS.filter((m) => d.items.some((x) => x.meal === m.id)).map((m) => `<h4>${m.emoji} ${m.label}</h4><ul class="entries pick">${d.items.map((x, i) => (x.meal === m.id ? `<li><span class="en-name">${esc(x.name)}${x.grams ? ` <span class="muted">${Math.round(x.grams)} g</span>` : ''}</span><span class="en-kcal">${Math.round(x.kcal)} kcal <button class="icon small" data-action="d-day-rm" data-i="${i}" title="Odebrat">✕</button></span><span class="en-macro muted">B ${Math.round(x.p)} · S ${Math.round(x.c)} · T ${Math.round(x.f)}</span></li>` : '')).join('')}</ul>`).join('')
+        + `<button class="btn primary big" data-action="d-day-save">Přidat vše (${d.items.length} položek, ${Math.round(tot)} kcal)</button>` : '<p class="muted">Nic jsem nerozpoznal – zkus to napsat jinak.</p>') : ''}
+      </div></div></div>`;
+  }
   if (dv.edit) {
     const p = person();
     const e = entriesOf(p, dv.date).find((x) => x.id === dv.edit);
@@ -406,6 +478,7 @@ export function viewDiaryModal() {
         ${e.per100 ? `<label class="fld">Množství (g)<input id="d-edit-g" type="number" inputmode="decimal" value="${Math.round(e.grams)}"></label>` : e.portion ? `<label class="fld">Porce (×)<input id="d-edit-portion" type="number" inputmode="decimal" step="0.1" value="${e.portion}"></label>` : ''}
         <label class="fld">Jídlo<select id="d-edit-meal">${MEALS.map((m) => `<option value="${m.id}" ${m.id === e.meal ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label>
         <p>${Math.round(e.kcal)} kcal · B ${Math.round(e.p)} g · S ${Math.round(e.c)} g · T ${Math.round(e.f)} g</p>
+        ${pregWeekNow(p) != null ? foodWarnings(e.name).map((w) => `<div class="pg-res ${w.v}"><b>${VERDICT[w.v].icon} ${esc(w.name)}</b><p class="small">${esc(w.why)}</p></div>`).join('') : ''}
         <div class="row"><button class="btn primary" data-action="d-edit-save">Uložit</button><button class="btn ghost" data-action="d-del">🗑 Smazat</button></div>
       </div></div></div>`;
   }
@@ -479,12 +552,13 @@ function addEntries(es) {
   const p = person();
   setEntries(p, dv.date, [...entriesOf(p, dv.date), ...es]);
 }
-const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; dv.suggest = null; };
+const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; dv.suggest = null; dv.day = null; };
 
 export async function diaryAction(a, el) {
   const { render, toast } = ctx;
   if (a === 'd-t-close' && trainingBack()) { render(); return true; }
   if (a.startsWith('d-t-')) return trainingAction(a, el, person(), dv.date);
+  if (a.startsWith('d-pg-')) return pregnancyAction(a, el, person(), ctx);
   if (a === 'd-close-bg' && trainingModalOpen()) return true; // výběr/detail/návrh zavírá jen ✕
   switch (a) {
     case 'd-mode': dv.mode = el.dataset.v; render(); return true;
@@ -493,7 +567,7 @@ export async function diaryAction(a, el) {
     case 'd-add': dv.suggest = null; dv.edit = null; dv.add = { meal: el.dataset.meal, tab: 'search', q: '' }; render(); setTimeout(() => document.getElementById('d-q')?.focus(), 50); return true;
     case 'd-close-bg':
       // klepnutí vedle okna (např. při oddalování prsty) nesmí smazat rozepsané
-      if (dv.edit || dv.suggest?.busy || (dv.add && (dv.add.aiText || dv.add.q || dv.add.pick || dv.add.manual?.name || dv.add.tab === 'scan'))) return true;
+      if (dv.edit || dv.suggest?.busy || dv.day?.text || dv.day?.busy || (dv.add && (dv.add.aiText || dv.add.q || dv.add.pick || dv.add.manual?.name || dv.add.tab === 'scan'))) return true;
       closeAdd(); render(); return true;
     case 'd-close': closeAdd(); render(); return true;
     case 'd-tab':
@@ -555,6 +629,40 @@ export async function diaryAction(a, el) {
       toast(`Oběd přidán (${Math.round(r.kcal * f)} kcal)`); render(); return true;
     }
     case 'd-edit': dv.edit = el.dataset.id; render(); return true;
+    case 'd-quick': {
+      const q = dv.quick[el.dataset.meal]?.[+el.dataset.i]; if (!q) return true;
+      const { id: _id, ...rest } = q;
+      addEntries([{ ...rest, id: newEntryId(), meal: el.dataset.meal }]);
+      toast(`Přidáno: ${q.name} (${Math.round(q.kcal)} kcal)`); render(); return true;
+    }
+    case 'd-day-open': closeAdd(); dv.day = { text: '' }; render(); setTimeout(() => document.getElementById('d-day-text')?.focus(), 50); return true;
+    case 'd-day-go': {
+      const text = document.getElementById('d-day-text').value.trim();
+      dv.day.text = text; if (!text) return true;
+      dv.day.busy = true; dv.day.err = ''; render();
+      const today = ctx.todayISO(); const dayIdx = (new Date(dv.date + 'T12:00:00').getDay() + 6) % 7;
+      const st = ctx.S(); const inWeek = dv.date >= shiftDay(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7)) && dv.date <= shiftDay(today, 6 - ((new Date(today + 'T12:00:00').getDay() + 6) % 7));
+      const r = inWeek && st.plan[dayIdx] ? ctx.getRecipe(st.plan[dayIdx]) : null;
+      const f = r ? personFactor(person(), r) : 1;
+      const planned = r ? { name: r.name, kcal: r.kcal * f, p: r.p * f, c: r.c * f, f: r.f * f } : null;
+      try { dv.day.items = await ctx.estimateDay({ text, planned }); } catch (e) { dv.day.err = e.message; }
+      dv.day.busy = false; render(); return true;
+    }
+    case 'd-day-rm': dv.day.items.splice(+el.dataset.i, 1); render(); return true;
+    case 'd-day-save': {
+      const its = dv.day.items || [];
+      addEntries(its.map((x) => ({ id: newEntryId(), meal: x.meal, name: x.name, grams: x.grams, per100: x.grams ? { kcal: (x.kcal / x.grams) * 100, p: (x.p / x.grams) * 100, c: (x.c / x.grams) * 100, f: (x.f / x.grams) * 100 } : null, kcal: x.kcal, p: x.p, c: x.c, f: x.f, src: 'ai' })));
+      toast(`📝 Přidáno ${its.length} položek (${Math.round(its.reduce((a, x) => a + x.kcal, 0))} kcal)`); closeAdd(); render(); return true;
+    }
+    case 'd-nutr': {
+      const p = person(); const list = entriesOf(p, dv.date); if (!list.length) return true;
+      dv.nutrBusy = true; dv.nutrErr = ''; render();
+      try {
+        const v = await ctx.nutrients({ items: list.map((e) => ({ name: e.portion ? `${e.name} (${e.portion}× porce, ${Math.round(e.kcal)} kcal)` : e.name, grams: e.grams || 0 })), keys: NUTRIENTS.map((n) => n.k) });
+        setExtra(p, dv.date, { ...extraOf(p, dv.date), nutr: { sig: nutrSig(list), v } });
+      } catch (e) { dv.nutrErr = e.message; }
+      dv.nutrBusy = false; render(); return true;
+    }
     case 'd-water': { const p = person(); const x = extraOf(p, dv.date); setExtra(p, dv.date, { ...x, water: Math.max(0, (+x.water || 0) + +el.dataset.v) }); render(); return true; }
     case 'd-vit': { const p = person(); setExtra(p, dv.date, { ...extraOf(p, dv.date), vit: el.checked }); return true; }
     case 'd-weight-save': {
@@ -632,6 +740,7 @@ export async function diaryAction(a, el) {
 }
 export function diaryInput(e) {
   if (trainingInput(e)) return;
+  if (e.target.id === 'd-day-text' && dv.day) dv.day.text = e.target.value;
   if (e.target.id === 'd-grams' && dv.add?.pick) {
     dv.add.grams = +e.target.value || 0;
     const f = dv.add.pick; const k = dv.add.grams / 100;
@@ -651,6 +760,7 @@ export function diaryInput(e) {
 // Fotka nutriční tabulky → zmenšit (rychlejší odeslání) → Gemini přečte hodnoty → vyplní ruční formulář.
 export async function diaryChange(e) {
   if (person() && trainingChange(e, person(), dv.date)) return true;
+  if (person() && pregnancyChange(e, person(), ctx)) return true;
   if (e.target.dataset?.action === 'd-vit') { await diaryAction('d-vit', e.target); return true; }
   if (e.target.id === 'd-sug-meal' && dv.suggest) { dv.suggest.meal = e.target.value; ctx.render(); return true; }
   if (e.target.id === 'd-plate' && e.target.files?.[0] && dv.add) {
@@ -670,6 +780,6 @@ export async function diaryChange(e) {
   dv.add.busy = false; ctx.render();
   return true;
 }
-export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest || trainingModalOpen());
-export const diaryKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };
+export const diaryModalOpen = () => !!(dv.add || dv.edit || dv.suggest || dv.day || trainingModalOpen());
+export const diaryKeydown = (e) => { if (pregnancyKeydown(e)) return true; if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };
 export const closeDiaryModal = () => { closeAdd(); closeTrainingModal(); };

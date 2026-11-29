@@ -12,10 +12,25 @@ export const GOALS = { lose: { label: 'Hubnutí (mírný deficit)', f: 0.8 }, ke
 export const LUNCH_SHARE = 0.3; // oběd ≈ 30 % denního příjmu
 
 const DAY = 864e5;
-export function pregWeekNow(p) {
+// Dny těhotenství: podle termínu porodu (je-li zadaný), jinak podle týdne zadaného v Nastavení.
+const noon = (d) => new Date(`${d}T12:00:00`).getTime();
+const todayNoon = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.getTime(); };
+export function pregDaysNow(p) {
   if (!p.preg) return null;
-  const w = (+p.pregWeek || 0) + Math.floor((Date.now() - new Date(p.pregDate || Date.now()).getTime()) / (7 * DAY));
-  return w > 42 ? null : w;
+  const d = p.dueDate ? 280 - Math.round((noon(p.dueDate) - todayNoon()) / DAY)
+    : (+p.pregWeek || 0) * 7 + Math.floor((Date.now() - new Date(p.pregDate || Date.now()).getTime()) / DAY);
+  return d < 0 || d > 43 * 7 - 1 ? null : d;
+}
+export function pregWeekNow(p) {
+  const d = pregDaysNow(p);
+  return d == null ? null : Math.floor(d / 7);
+}
+// Termín porodu = začátek těhotenství (1. den poslední menstruace) + 280 dní
+export function dueDateOf(p) {
+  if (p.dueDate) return p.dueDate;
+  const d = pregDaysNow(p); if (d == null) return null;
+  const t = new Date(todayNoon() + (280 - d) * DAY);
+  return t.toISOString().slice(0, 10);
 }
 export const trimester = (w) => (w == null ? null : w <= 13 ? 1 : w <= 27 ? 2 : 3);
 // Energie navíc v těhotenství (IOM): 1. trimestr 0, 2. +340, 3. +450 kcal/den

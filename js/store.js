@@ -41,6 +41,7 @@ const empty = () => ({
   weights: {},        // idOsoby -> [{d: datum, kg}]
   wtemplates: [],     // tréninkové dny {id, pid (osoba), name, items:[{key, sets, reps}]}
   customExercises: [], // vlastní cviky {key, name, part, eq, cardio?, hold?}
+  pregnancy: {},      // idOsoby -> {checks: {idVyšetření: {done, date}}}
   history: [],        // [{d: datum, id}] – uvařená jídla (pro měsíční přehled)
   spend: {},          // 'RRRR-MM' -> {spent, saved} – odškrtnuté (koupené) položky nákupu
 });
