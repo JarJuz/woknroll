@@ -88,7 +88,7 @@ document.addEventListener('click', async (e) => {
         const txt = await (await fetch(`js/version.js?t=${Date.now()}`, { cache: 'no-store' })).text();
         const n = +(txt.match(/n:\s*(\d+)/) || [])[1];
         if (n > VERSION.n) { toast(`Načítám verzi ${n}…`); await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); location.reload(); }
-        else toast(`✓ Máte nejnovější verzi ${VERSION.n}`);
+        else toast(`✓ Máte nejnovější verzi ${VERSION.n}. (Nová verze se na web nahrává asi minutu – když jsem ji právě ohlásil, zkus to za chvíli.)`);
       } catch (e) { toast(navigator.onLine ? `Nejde ověřit verzi: ${e.message}` : 'Nejde ověřit – jste offline.'); }
       break;
     }
