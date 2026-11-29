@@ -24,12 +24,20 @@ const PREG_EXTRA = { 1: 0, 2: 340, 3: 450 };
 export function bmr(p) {
   return 10 * (+p.weight || 70) + 6.25 * (+p.height || 170) - 5 * (+p.age || 30) + (p.sex === 'f' ? -161 : 5);
 }
-export function dailyKcal(p) {
+// Když se kalorie z tréninku přičítají zvlášť, nesmí být sport v aktivitě zároveň (počítal by se dvakrát):
+// aktivity „se sportem“ (1,45 a 1,55) se pak berou jako sedavá s procházkami (1,35).
+export const trainingAdds = (p) => p.addTraining !== false;
+export const baseActivity = (p) => { const a = +p.activity || 1.35; return trainingAdds(p) && (a === 1.45 || a === 1.55) ? 1.35 : a; };
+const goalF = (p) => (pregWeekNow(p) != null ? 1 : (GOALS[p.goal]?.f ?? 1)); // v těhotenství nikdy deficit
+// withSport = průměrný den včetně sportu (pro velikost obědů v plánu), jinak základ bez tréninku (pro deník)
+export function dailyKcal(p, { withSport = false } = {}) {
   const w = pregWeekNow(p);
-  const goal = w != null ? 1 : (GOALS[p.goal]?.f ?? 1); // v těhotenství nikdy deficit
-  return Math.round(bmr(p) * (+p.activity || 1.35) * goal + (w != null ? PREG_EXTRA[trimester(w)] : 0));
+  const act = withSport ? (+p.activity || 1.35) : baseActivity(p);
+  return Math.round(bmr(p) * act * goalF(p) + (w != null ? PREG_EXTRA[trimester(w)] : 0));
 }
-export const lunchKcal = (p) => (+p.lunchKcal > 0 ? +p.lunchKcal : Math.round((dailyKcal(p) * LUNCH_SHARE) / 10) * 10);
+// Kalorie z tréninku do cíle: při hubnutí jen 80 % (odhady i hodinky spálené kalorie spíš nadsazují)
+export const trainingBonus = (p, burned) => (trainingAdds(p) && burned > 0 ? Math.round(burned * (p.goal === 'lose' && pregWeekNow(p) == null ? 0.8 : 1)) : 0);
+export const lunchKcal = (p) => (+p.lunchKcal > 0 ? +p.lunchKcal : Math.round((dailyKcal(p, { withSport: true }) * LUNCH_SHARE) / 10) * 10);
 
 // Násobek porce receptu pro konkrétního člověka (lehké jídlo → víc, vydatné → méně), v rozumných mezích.
 export function personFactor(p, r) {

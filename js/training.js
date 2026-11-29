@@ -34,6 +34,7 @@ const setsText = (sets) => (sets || []).filter((s) => +s.r).map((s) => (+s.kg ? 
 const dshort = (d) => new Date(d + 'T12:00:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
 
 // ---------- odhad kalorií ----------
+export function burnedFor(p, date) { const w = workout(p, date); return +w.kcalWatch > 0 ? +w.kcalWatch : w.items.length ? kcalOf(p, w) : 0; }
 function kcalOf(p, w) {
   const kg = +p.weight || 75;
   let k = 0;
@@ -54,7 +55,8 @@ export function viewTraining(p, date) {
   const isPreg = preg(p);
   return `
   <section class="diary-card train-sum">
-    <div class="stat-grid"><div><b>${w.items.length}</b><span>cviků</span></div><div><b>${sets}</b><span>sérií</span></div><div><b>${vol ? Math.round(vol).toLocaleString('cs-CZ') : '–'}</b><span>kg objem</span></div><div><b>~${kcalOf(p, w)}</b><span>kcal spáleno (odhad)</span></div></div>
+    <div class="stat-grid"><div><b>${w.items.length}</b><span>cviků</span></div><div><b>${sets}</b><span>sérií</span></div><div><b>${vol ? Math.round(vol).toLocaleString('cs-CZ') : '–'}</b><span>kg objem</span></div><div><b>${+w.kcalWatch > 0 ? w.kcalWatch : '~' + kcalOf(p, w)}</b><span>kcal spáleno ${+w.kcalWatch > 0 ? '⌚ hodinky' : '(odhad)'}</span></div></div>
+    <label class="watch-row">⌚ Spálené kalorie podle hodinek <input id="t-watch" type="number" inputmode="numeric" placeholder="odhad ${kcalOf(p, w)}" value="${esc(w.kcalWatch ?? '')}"> kcal</label>
     <div class="row">
       <button class="btn primary" data-action="d-t-add">+ Přidat cvik</button>
       <button class="btn" data-action="d-t-suggest">💡 Navrhnout trénink</button>
@@ -263,6 +265,7 @@ export function trainingBack() { if (tv.detail && tv.backToPick) { tv.pick = tv.
 export function trainingChange(e, p, date) {
   const t = e.target;
   if (t.id === 't-rest') { tv.rest = +t.value; return true; }
+  if (t.id === 't-watch') { const w = workout(p, date); if (+t.value > 0) w.kcalWatch = +t.value; else delete w.kcalWatch; save(p, date, w); ctx.render(); return true; }
   if (!t.dataset?.t) return false;
   const w = workout(p, date); const it = w.items[+t.dataset.i]; if (!it) return true;
   if (t.dataset.t === 'min' || t.dataset.t === 'km') it[t.dataset.t] = t.value;

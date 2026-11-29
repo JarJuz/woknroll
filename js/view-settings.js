@@ -24,11 +24,12 @@ export function viewSettings() {
           <label>Váha kg<input type="number" name="pw-${i}" value="${esc(p.weight)}" min="30" max="250" step="0.5" inputmode="decimal"></label>
         </div>
         <label>Aktivita<select name="pact-${i}">${ACTIVITY.map((a) => `<option value="${a.v}" ${+p.activity === a.v ? 'selected' : ''}>${a.label}</option>`).join('')}</select></label>
+        <label class="toggle"><input type="checkbox" name="paddt-${i}" ${p.addTraining !== false ? 'checked' : ''}> 🏋️ Přičítat spálené kalorie z tréninku k dennímu cíli</label>
         <label>Cíl<select name="pgoal-${i}">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${g.label}</option>`).join('')}</select></label>
         ${p.sex === 'f' ? `<label class="toggle"><input type="checkbox" name="ppreg-${i}" ${p.preg ? 'checked' : ''}> 🤰 Těhotná${p.preg ? ` – teď ${w ?? '?'}. týden (${trimester(w) || '?'}. trimestr)` : ''}</label>
           ${p.preg ? `<label>Týden těhotenství (dnes)<input type="number" name="pweek-${i}" value="${w ?? ''}" min="1" max="42" inputmode="numeric"></label>` : ''}` : ''}
         <label>Vlastní cíl kcal na oběd (nepovinné)<input type="number" name="plunch-${i}" value="${esc(p.lunchKcal || '')}" placeholder="automaticky" inputmode="numeric"></label>
-        <p class="pc-sum">Denně ≈ <b>${dailyKcal(p).toLocaleString('cs-CZ')} kcal</b> · oběd ≈ <b>${lunchKcal(p)} kcal</b>${w != null ? ` <span class="muted">(těhotenství: bez deficitu${trimester(w) > 1 ? ', + energie navíc' : ''})</span>` : ''}</p>
+        <p class="pc-sum">Denně ≈ <b>${dailyKcal(p).toLocaleString('cs-CZ')} kcal</b>${p.addTraining !== false ? ' + trénink' : ''} · oběd ≈ <b>${lunchKcal(p)} kcal</b>${w != null ? ` <span class="muted">(těhotenství: bez deficitu${trimester(w) > 1 ? ', + energie navíc' : ''})</span>` : ''}</p>
       </div>`; }).join('')}</div>
       <button type="button" class="btn ghost small" data-action="person-add">+ Přidat osobu</button>
     </fieldset>

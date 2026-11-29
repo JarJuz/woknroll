@@ -1,9 +1,9 @@
 // 📒 Deník jídla: co kdo snědl během dne, kalorie a makra vůči cíli z profilu.
 // Potraviny: Open Food Facts (hledání + čárové kódy), vlastní/nedávné potraviny, obědy z plánu, odhad přes Gemini, ručně.
 // Data: localStorage (offline) + Firestore households/domov/diary/{RRRR-MM}, klíč „idOsoby|datum“.
-import { dailyKcal, personFactor, pregWeekNow } from './nutrition.js';
+import { dailyKcal, personFactor, pregWeekNow, trainingBonus } from './nutrition.js';
 import { BASIC_FOODS } from './foods-basic.js';
-import { initTraining, viewTraining, viewTrainingModal, trainingAction, trainingChange, trainingInput, trainingModalOpen, closeTrainingModal, trainingBack } from './training.js';
+import { burnedFor, initTraining, viewTraining, viewTrainingModal, trainingAction, trainingChange, trainingInput, trainingModalOpen, closeTrainingModal, trainingBack } from './training.js';
 
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
 
@@ -127,7 +127,7 @@ function weekHtml(p, t) {
   if (!logged.length) return '';
   const avgK = logged.reduce((a, r) => a + r.tot.kcal, 0) / logged.length;
   const avgP = logged.reduce((a, r) => a + r.tot.p, 0) / logged.length;
-  const inTarget = logged.filter((r) => Math.abs(r.tot.kcal - t.kcal) <= t.kcal * 0.1).length;
+  const inTarget = logged.filter((r) => { const tk = targets(p, r.d).kcal; return Math.abs(r.tot.kcal - tk) <= tk * 0.1; }).length;
   const W = 320, H = 120, P = { l: 6, r: 6, t: 12, b: 20 }, bw = (W - P.l - P.r) / 7;
   const max = Math.max(t.kcal * 1.25, ...rows.map((r) => r.tot.kcal));
   const y = (v) => P.t + (1 - v / max) * (H - P.t - P.b);
@@ -145,13 +145,14 @@ function weekHtml(p, t) {
 }
 
 // ---------- cíle ----------
-export function targets(p) {
-  const kcal = dailyKcal(p);
+export function targets(p, date = dv.date || ctx.todayISO()) {
+  const bonus = trainingBonus(p, burnedFor(p, date));
+  const kcal = dailyKcal(p) + bonus;
   const preg = pregWeekNow(p) != null;
   const protein = Math.round((+p.weight || 70) * (preg ? 1.2 : p.goal === 'lose' ? 1.8 : 1.4));
   const fat = Math.round((kcal * 0.3) / 9);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { kcal, p: protein, f: fat, c: carbs };
+  return { kcal, p: protein, f: fat, c: carbs, bonus };
 }
 const sum = (list) => list.reduce((a, e) => ({ kcal: a.kcal + (+e.kcal || 0), p: a.p + (+e.p || 0), c: a.c + (+e.c || 0), f: a.f + (+e.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
 
@@ -351,6 +352,7 @@ export function viewDiary() {
       ${bar(tot.f, t.f, 'Tuky')}
     </div>
   </section>
+  ${t.bonus ? `<p class="muted small train-bonus">🏋️ Cíl dne je navýšený o <b>+${t.bonus} kcal</b> z tréninku${p.goal === 'lose' ? ' (při hubnutí se počítá 80 % spálených)' : ''}.</p>` : ''}
   <button class="btn wide" data-action="d-suggest">💡 Co ještě sníst? <span class="muted">(návrh podle zbytku dne)</span></button>
   ${MEALS.map((m) => {
     const items = list.filter((e) => e.meal === m.id);

@@ -286,7 +286,7 @@ document.addEventListener('submit', (e) => {
         id: p.id || `osoba${Date.now().toString(36)}${i}`,
         name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, sex,
         age: +f.get(`page-${i}`) || p.age, height: +f.get(`ph-${i}`) || p.height, weight: +f.get(`pw-${i}`) || p.weight,
-        activity: +f.get(`pact-${i}`) || p.activity, goal: f.get(`pgoal-${i}`) || p.goal,
+        activity: +f.get(`pact-${i}`) || p.activity, goal: f.get(`pgoal-${i}`) || p.goal, addTraining: !!f.get(`paddt-${i}`),
         preg, ...(preg ? { pregWeek: wk || pregWeekNow(p) || 6, pregDate: todayISO() } : {}),
         ...(+f.get(`plunch-${i}`) ? { lunchKcal: +f.get(`plunch-${i}`) } : {}),
       };
