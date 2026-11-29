@@ -5,9 +5,9 @@ export const SEED = [
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 150], ['brokolice', 1], ['sojova-omacka', 40], ['med', 15], ['zazvor', 10], ['cesnek', 2], ['sezam', 5], ['jarni-cibulka', 1]],
     steps: ['Uvař rýži podle návodu.', 'Kuře nakrájej na kostky a orestuj na lžičce oleje dozlatova.', 'Smíchej sójovku, med, nastrouhaný zázvor a česnek. Vlij na kuře a 2 minuty redukuj na lesklou glazuru.', 'Brokolici rozděl na růžičky a 4 minuty vař v páře.', 'Naservíruj do misek, posyp sezamem a jarní cibulkou.'] },
 
-  { id: 's02', name: 'Hovězí steak s pečenými bramborami a fazolkami', cuisine: 'Mezinárodní', emoji: '🥩', protein: 'hovězí', time: 40, kcal: 620, p: 52, c: 45, f: 24, img: 'beef steak roasted potatoes green beans',
+  { id: 's02', name: 'Hovězí steak s pečenými bramborami a fazolkami', cuisine: 'Mezinárodní', emoji: '🥩', protein: 'hovězí', time: 35, kcal: 620, p: 52, c: 45, f: 24, img: 'beef steak roasted potatoes green beans',
     ing: [['hovezi-steak', 400], ['brambory', 600], ['fazolky', 250], ['olivovy-olej', 20], ['rozmaryn', 1], ['cesnek', 3]],
-    steps: ['Troubu rozehřej na 220 °C. Brambory nakrájej na měsíčky, promíchej s olejem, solí a rozmarýnem a peč 30–35 minut.', 'Steak vytáhni 30 minut předem z lednice a osol.', 'Na rozpálené pánvi opékej z každé strany 2–3 minuty (medium), na konci přidej rozmáčknutý česnek.', 'Steak nech 5 minut odpočinout. Mezitím vař fazolky 5 minut v osolené vodě.', 'Steak nakrájej napříč vlákny a podávej.'] },
+    steps: ['Brambory nakrájej na měsíčky, promíchej s lžící oleje, solí a rozmarýnem a dej do horkovzdušné fritézy na 200 °C na 20–25 minut, v polovině protřep. (V troubě 220 °C, 30–35 minut.)', 'Steak vytáhni 30 minut předem z lednice a osol.', 'Na rozpálené pánvi opékej z každé strany 2–3 minuty (medium), na konci přidej rozmáčknutý česnek.', 'Steak nech 5 minut odpočinout. Mezitím vař fazolky 5 minut v osolené vodě.', 'Steak nakrájej napříč vlákny a podávej.'] },
 
   { id: 's03', name: 'Česnekové krevety s chilli a celozrnnými špagetami', cuisine: 'Italská', emoji: '🍤', protein: 'krevety', time: 20, kcal: 540, p: 38, c: 66, f: 13, img: 'garlic shrimp spaghetti chili',
     ing: [['krevety', 300], ['spagety-celozrnne', 180], ['cesnek', 4], ['chilli', 1], ['cherry-rajcata', 200], ['rukola', 50], ['olivovy-olej', 20], ['citron', 1], ['parmazan', 20]],
@@ -23,7 +23,7 @@ export const SEED = [
 
   { id: 's06', name: 'Kuřecí satay špízy s okurkovým salátem', cuisine: 'Indonéská', emoji: '🍢', protein: 'kuře', time: 35, kcal: 580, p: 50, c: 55, f: 18, img: 'chicken satay skewers peanut',
     ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['arasidove-maslo', 30], ['sojova-omacka', 20], ['limetka', 1], ['kurkuma', 1], ['okurka', 1], ['cervena-cibule', 1], ['ryzovy-ocet', 15]],
-    steps: ['Kuře nakrájej na proužky a obal v kurkumě, soli a lžíci sójovky. Napíchej na špejle.', 'Uvař rýži.', 'Špízy griluj nebo opékej na pánvi 4 minuty z každé strany.', 'Arašídové máslo rozmíchej se sójovkou, limetkou a trochou horké vody na hustý dip.', 'Okurku a cibuli nakrájej na tenko a zakap octem. Podávej vše společně.'] },
+    steps: ['Kuře nakrájej na proužky a obal v kurkumě, soli a lžíci sójovky. Napíchej na špejle.', 'Uvař rýži.', 'Špízy dej do horkovzdušné fritézy na 200 °C na 10–12 minut, v polovině otoč. (Nebo na pánvi 4 minuty z každé strany.)', 'Arašídové máslo rozmíchej se sójovkou, limetkou a trochou horké vody na hustý dip.', 'Okurku a cibuli nakrájej na tenko a zakap octem. Podávej vše společně.'] },
 
   { id: 's07', name: 'Vepřová panenka s bramborovou kaší a pečenou mrkví', cuisine: 'Česká (lehká)', emoji: '🥔', protein: 'vepřové', time: 40, kcal: 560, p: 46, c: 50, f: 17, img: 'pork tenderloin mashed potatoes roasted carrots',
     ing: [['vepr-panenka', 400], ['brambory', 600], ['mleko', 100], ['mrkev', 300], ['olivovy-olej', 15], ['dijon', 10], ['rozmaryn', 1]],
@@ -47,15 +47,15 @@ export const SEED = [
 
   { id: 's12', name: 'Pečený losos s bramborami a chřestem', cuisine: 'Skandinávská', emoji: '🐟', protein: 'ryba', time: 30, kcal: 640, p: 42, c: 45, f: 30, img: 'baked salmon potatoes asparagus',
     ing: [['losos', 350], ['brambory', 500], ['chrest', 250], ['citron', 1], ['recky-jogurt', 100], ['olivovy-olej', 10]],
-    steps: ['Brambory uvař ve slupce (20 minut).', 'Troubu rozehřej na 200 °C. Lososa i chřest polož na plech, zakap olejem, osol a peč 12–14 minut.', 'Jogurt smíchej s citronovou kůrou, šťávou a solí.', 'Podávej s jogurtovým dipem.'] },
+    steps: ['Brambory uvař ve slupce (20 minut).', 'Lososa a chřest zakap lžičkou oleje, osol a dej do horkovzdušné fritézy na 190 °C na 10–12 minut. (V troubě 200 °C, 12–14 minut.)', 'Jogurt smíchej s citronovou kůrou, šťávou a solí.', 'Podávej s jogurtovým dipem.'] },
 
   { id: 's13', name: 'Krůtí kofta s bulgurem a tzatziki', cuisine: 'Turecká', emoji: '🧆', protein: 'krůtí', time: 35, kcal: 580, p: 48, c: 55, f: 16, img: 'turkey kofta bulgur tzatziki',
     ing: [['mlete-kruti', 400], ['bulgur', 140], ['cervena-cibule', 1], ['petrzel', 1], ['kmin', 1], ['cesnek', 2], ['recky-jogurt', 150], ['okurka', 1], ['cherry-rajcata', 150]],
-    steps: ['Maso smíchej s nastrouhanou půlkou cibule, petrželkou, kmínem, solí a jedním stroužkem česneku.', 'Vytvaruj podlouhlé kofty a opékej je 8–10 minut dokola.', 'Bulgur zalij dvojnásobkem vroucí osolené vody a nech 10 minut zakrytý.', 'Na tzatziki smíchej jogurt, nastrouhanou okurku a česnek.', 'Podávej s rajčaty a zbytkem cibule.'] },
+    steps: ['Maso smíchej s nastrouhanou půlkou cibule, petrželkou, kmínem, solí a jedním stroužkem česneku.', 'Vytvaruj podlouhlé kofty a dej je do horkovzdušné fritézy na 200 °C na 10–12 minut, v polovině otoč.', 'Bulgur zalij dvojnásobkem vroucí osolené vody a nech 10 minut zakrytý.', 'Na tzatziki smíchej jogurt, nastrouhanou okurku a česnek.', 'Podávej s rajčaty a zbytkem cibule.'] },
 
   { id: 's14', name: 'Kuřecí souvlaki s brambory a řeckým salátem', cuisine: 'Řecká', emoji: '🫒', protein: 'kuře', time: 40, kcal: 640, p: 52, c: 50, f: 24, img: 'chicken souvlaki greek salad potatoes',
     ing: [['kureci-prsa', 400], ['brambory', 500], ['citron', 1], ['oregano', 1], ['cesnek', 2], ['rajcata', 200], ['okurka', 1], ['cervena-cibule', 1], ['feta', 60], ['olivy', 30], ['olivovy-olej', 20], ['recky-jogurt', 80]],
-    steps: ['Kuře nakrájej na kostky a nalož do citronu, oregana, česneku a lžičky oleje.', 'Brambory na měsíčky peč 30 minut při 220 °C.', 'Kuře napíchej na špejle a griluj nebo opékej 8–10 minut.', 'Nakrájej rajčata, okurku a cibuli a přidej fetu s olivami.', 'Podávej s lžící jogurtu.'] },
+    steps: ['Kuře nakrájej na kostky a nalož do citronu, oregana, česneku a lžičky oleje.', 'Brambory na měsíčky promíchej s lžičkou oleje a dej do horkovzdušné fritézy na 200 °C na 20 minut.', 'Kuře napíchej na špejle a dej do fritézy na 200 °C na 10–12 minut, v polovině otoč.', 'Nakrájej rajčata, okurku a cibuli a přidej fetu s olivami.', 'Podávej s lžící jogurtu.'] },
 
   { id: 's15', name: 'Hovězí stir-fry s paprikou a jasmínovou rýží', cuisine: 'Čínská', emoji: '🥡', protein: 'hovězí', time: 25, kcal: 580, p: 44, c: 60, f: 16, img: 'beef pepper stir fry rice',
     ing: [['hovezi-platky', 350], ['ryze-jasmin', 150], ['paprika', 2], ['cibule', 1], ['cesnek', 2], ['zazvor', 10], ['sojova-omacka', 30], ['sezamovy-olej', 10]],
@@ -71,11 +71,11 @@ export const SEED = [
 
   { id: 's18', name: 'Tandoori kuře s basmati a raitou', cuisine: 'Indická', emoji: '🍛', protein: 'kuře', time: 35, kcal: 590, p: 52, c: 62, f: 12, img: 'tandoori chicken basmati raita',
     ing: [['kureci-prsa', 400], ['ryze-basmati', 140], ['bily-jogurt', 200], ['garam-masala', 2], ['paprika-mleta', 1], ['kurkuma', 1], ['cesnek', 2], ['zazvor', 10], ['citron', 1], ['okurka', 1], ['mata', 1]],
-    steps: ['Polovinu jogurtu smíchej s kořením, česnekem, zázvorem, citronem a solí a nalož kuře (ideálně přes noc, stačí i 30 minut).', 'Kuře peč při 230 °C 18–20 minut, posledních pár minut pod grilem.', 'Uvař rýži.', 'Na raitu smíchej zbytek jogurtu s nastrouhanou okurkou a mátou.', 'Kuře nakrájej a podávej s rýží a raitou.'] },
+    steps: ['Polovinu jogurtu smíchej s kořením, česnekem, zázvorem, citronem a solí a nalož kuře (ideálně přes noc, stačí i 30 minut).', 'Kuře dej do horkovzdušné fritézy na 200 °C na 14–16 minut, v polovině otoč. (V troubě 230 °C, 18–20 minut.)', 'Uvař rýži.', 'Na raitu smíchej zbytek jogurtu s nastrouhanou okurkou a mátou.', 'Kuře nakrájej a podávej s rýží a raitou.'] },
 
-  { id: 's19', name: 'Steak s batátovými hranolky a salátem', cuisine: 'Americká', emoji: '🍟', protein: 'hovězí', time: 40, kcal: 650, p: 48, c: 50, f: 26, img: 'steak sweet potato fries salad',
+  { id: 's19', name: 'Steak s batátovými hranolky a salátem', cuisine: 'Americká', emoji: '🍟', protein: 'hovězí', time: 30, kcal: 650, p: 48, c: 50, f: 26, img: 'steak sweet potato fries salad',
     ing: [['hovezi-steak', 400], ['bataty', 500], ['salat', 1], ['cherry-rajcata', 150], ['olivovy-olej', 20], ['balsamico', 10], ['paprika-mleta', 1]],
-    steps: ['Batáty nakrájej na hranolky, promíchej s polovinou oleje, paprikou a solí a peč 25–30 minut při 220 °C.', 'Steak osol a na rozpálené pánvi opékej 2–3 minuty z každé strany.', 'Nech ho 5 minut odpočinout.', 'Salát s rajčaty zakap balsamicem a zbytkem oleje.', 'Steak nakrájej a podávej.'] },
+    steps: ['Batáty nakrájej na hranolky, promíchej s lžičkou oleje, paprikou a solí a dej do horkovzdušné fritézy na 200 °C na 15–18 minut, 2× protřep.', 'Steak osol a na rozpálené pánvi opékej 2–3 minuty z každé strany.', 'Nech ho 5 minut odpočinout.', 'Salát s rajčaty zakap balsamicem a zbytkem oleje.', 'Steak nakrájej a podávej.'] },
 
   { id: 's20', name: 'Smažená rýže s krevetami', cuisine: 'Čínská', emoji: '🍚', protein: 'krevety', time: 20, kcal: 540, p: 38, c: 62, f: 14, img: 'shrimp fried rice',
     ing: [['krevety', 300], ['ryze-jasmin', 140], ['vejce', 2], ['hrasek', 100], ['mrkev', 80], ['jarni-cibulka', 1], ['cesnek', 2], ['sojova-omacka', 30], ['sezamovy-olej', 10]],
@@ -89,9 +89,9 @@ export const SEED = [
     ing: [['hovezi-steak', 350], ['ryze-jasmin', 120], ['okurka', 1], ['cherry-rajcata', 150], ['cervena-cibule', 1], ['mata', 1], ['koriandr', 1], ['limetka', 2], ['rybi-omacka', 20], ['chilli', 1], ['med', 5]],
     steps: ['Uvař rýži.', 'Steak opeč medium a nech ho odpočinout.', 'Na dresink smíchej limetku, rybí omáčku, med a nasekané chilli.', 'Nakrájej okurku, rajčata a cibuli a přidej bylinky.', 'Steak nakrájej na tenké plátky, promíchej se salátem a dresinkem a podávej s rýží.'] },
 
-  { id: 's23', name: 'Pečené brambory plněné tvarohem a kuřetem', cuisine: 'Česká (lehká)', emoji: '🥔', protein: 'kuře', time: 50, kcal: 560, p: 50, c: 55, f: 12, img: 'stuffed baked potato chicken',
+  { id: 's23', name: 'Pečené brambory plněné tvarohem a kuřetem', cuisine: 'Česká (lehká)', emoji: '🥔', protein: 'kuře', time: 45, kcal: 560, p: 50, c: 55, f: 12, img: 'stuffed baked potato chicken',
     ing: [['brambory', 700], ['kureci-prsa', 300], ['tvaroh', 200], ['jarni-cibulka', 1], ['cesnek', 1], ['paprika-mleta', 1], ['cherry-rajcata', 150]],
-    steps: ['Velké brambory propíchej vidličkou a peč 45 minut při 200 °C.', 'Kuře okořeň paprikou a solí, opeč a nakrájej nadrobno.', 'Tvaroh smíchej s česnekem, jarní cibulkou a solí.', 'Brambory rozřízni a naplň tvarohem a kuřetem.', 'Podávej s rajčaty.'] },
+    steps: ['Velké brambory propíchej vidličkou a dej do horkovzdušné fritézy na 200 °C na 35–40 minut. (V troubě 200 °C, 45 minut.)', 'Kuře okořeň paprikou a solí, dej na 12 minut do fritézy k bramborám (nebo opeč na pánvi) a nakrájej nadrobno.', 'Tvaroh smíchej s česnekem, jarní cibulkou a solí.', 'Brambory rozřízni a naplň tvarohem a kuřetem.', 'Podávej s rajčaty.'] },
 
   { id: 's24', name: 'Poke bowl s krevetami', cuisine: 'Havajská', emoji: '🥑', protein: 'krevety', time: 25, kcal: 590, p: 36, c: 66, f: 18, img: 'shrimp poke bowl',
     ing: [['krevety', 300], ['ryze-jasmin', 150], ['edamame', 100], ['avokado', 1], ['okurka', 1], ['mrkev', 80], ['zeli-cervene', 100], ['sojova-omacka', 30], ['ryzovy-ocet', 15], ['sezam', 5], ['sriracha', 10], ['jarni-cibulka', 1]],

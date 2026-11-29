@@ -71,6 +71,7 @@ function toast(msg) {
 }
 
 // ---------- filtrování ----------
+const usesFryer = (r) => r.steps.some((x) => /fritéz|air ?fryer/i.test(x));
 const mainCuisine = (c) => String(c || '').split(/[\/,(]/)[0].trim();
 function filtered() {
   const st = S();
@@ -79,6 +80,7 @@ function filtered() {
     if (st.hidden.includes(r.id)) return false;
     if (view.favOnly && !st.favs.includes(r.id)) return false;
     if (view.aiOnly && r.source !== 'ai') return false;
+    if (view.fryerOnly && !usesFryer(r)) return false;
     if (view.protein && r.protein !== view.protein) return false;
     if (view.cuisine && mainCuisine(r.cuisine) !== view.cuisine) return false;
     if (terms.length) {
@@ -252,7 +254,7 @@ function recipeCard(r) {
     <button class="fav ${fav ? 'on' : ''}" data-action="fav" data-id="${r.id}" title="Oblíbené">${fav ? '♥' : '♡'}</button>
     ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : r.source === 'own' ? '<span class="ai-badge">📝 Vlastní</span>' : ''}
     <div class="card-body">
-      <div class="meta">${esc(r.cuisine)} · ${r.time} min${S().ratings[r.id] === 1 ? ' · 👍' : S().ratings[r.id] === -1 ? ' · 👎' : ''}</div>
+      <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀' : ''}${S().ratings[r.id] === 1 ? ' · 👍' : S().ratings[r.id] === -1 ? ' · 👎' : ''}</div>
       <h3>${esc(r.name)}</h3>
       <div class="macros"><b>${r.kcal}</b> kcal · <b>${r.p} g</b> bílkovin</div>
     </div>
@@ -291,6 +293,7 @@ function viewRecipes() {
     <div class="filter-row">
       <button class="chip ${view.favOnly ? 'on' : ''}" data-action="toggle" data-k="favOnly" title="Jen oblíbené">♥</button>
       <button class="chip ${view.aiOnly ? 'on' : ''}" data-action="toggle" data-k="aiOnly" title="Jen vymyšlené AI">✨ AI</button>
+      <button class="chip ${view.fryerOnly ? 'on' : ''}" data-action="toggle" data-k="fryerOnly" title="Jen recepty s horkovzdušnou fritézou">🌀 Fritéza</button>
       <select id="f-protein" class="fsel ${view.protein ? 'on' : ''}"><option value="">Maso: vše</option>${PROTEINS.filter((p) => allRecipes().some((r) => r.protein === p)).map((p) => `<option ${view.protein === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
       <select id="f-cuisine" class="fsel ${view.cuisine ? 'on' : ''}"><option value="">Kuchyně: vše</option>${cuisines.map((c) => `<option ${view.cuisine === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </div>
@@ -425,6 +428,7 @@ function viewSettings() {
     <label>Obchody (oddělené čárkou)<input name="shops" value="${esc(s.shops.join(', '))}"></label>
     <label>Co nejíme (AI tyto suroviny nikdy nepoužije)<textarea name="avoid" rows="3">${esc(s.avoid)}</textarea></label>
     <label>Co máme rádi<textarea name="likes" rows="2">${esc(s.likes)}</textarea></label>
+    <label>Vybavení kuchyně (AI podle toho píše postup)<textarea name="equipment" rows="2">${esc(s.equipment || '')}</textarea></label>
     <fieldset>
       <legend>✨ Gemini (generování receptů, zdarma)</legend>
       <p class="muted">Klíč získáš na <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (stačí osobní Google účet). Ukládá se jen v tomto prohlížeči.</p>
@@ -463,7 +467,7 @@ function viewModal() {
     ${thumb(r, 'hero')}
     ${imgOf(r)?.credit ? `<div class="credit">Foto: <a href="${esc(imgOf(r).link || '#')}" target="_blank" rel="noopener">${esc(imgOf(r).credit)}</a> · ilustrační <button class="link" data-action="reimg" data-id="${r.id}">jiná fotka</button></div>` : ''}
     <div class="modal-body">
-      <div class="meta">${esc(r.cuisine)} · ${r.time} min · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
+      <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀 horkovzdušná fritéza' : ''} · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
       <h2>${r.emoji} ${esc(r.name)}</h2>
       ${r.changeNote ? `<div class="change-note">✏️ <b>Upraveno:</b> ${esc(r.changeNote)}</div>` : ''}
       <div class="macro-row">
@@ -761,7 +765,7 @@ document.addEventListener('submit', (e) => {
   const f = new FormData(e.target);
   update((s) => {
     const portions = Math.max(1, Math.min(8, +f.get('portions') || 2));
-    s.settings = { ...s.settings, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto', pexelsKey: f.get('pexelsKey').trim() };
+    s.settings = { ...s.settings, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), equipment: f.get('equipment'), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto', pexelsKey: f.get('pexelsKey').trim() };
     // po změně klíče zkus fotky znovu
     for (const k in s.images) if (!s.images[k]) delete s.images[k];
   });

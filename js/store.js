@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   pexelsKey: '',
   shops: ['Lidl', 'Tesco', 'Billa', 'Penny'],
   avoid: 'houby, žampiony, hřiby, shiitake, hlíva, mušle, slávky, kalamáry, chobotnice, sépie, hřebenatky, ústřice, krab, humr, langusta',
+  equipment: 'horkovzdušná fritéza (používat přednostně – méně tuku), trouba, sporák (pánev, wok, hrnec)',
   likes: 'asijská kuchyně, brambory, těstoviny, steaky, kuřecí prsa, málo omáček, hodně bílkovin, snadné recepty z běžných surovin',
 };
 

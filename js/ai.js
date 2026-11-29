@@ -99,7 +99,8 @@ Pravidla:
 - Málo omáček – spíš glazury, dresinky, marinády.
 - Máme rádi: ${settings.likes}.
 - NIKDY nepoužívej: ${settings.avoid}.
-- SNADNÉ na doma: max. 40 minut, běžné nádobí (pánev/wok, hrnec, trouba), žádné speciální techniky ani vybavení, max. cca 12 ingrediencí.
+- SNADNÉ na doma: max. 40 minut, žádné speciální techniky, max. cca 12 ingrediencí.
+- VYBAVENÍ kuchyně: ${settings.equipment || 'trouba, sporák'}. Kde to dává smysl (maso, brambory, hranolky, zelenina, špízy, ryba, kuře), připravuj v HORKOVZDUŠNÉ FRITÉZE – méně tuku. V kroku vždy uveď teplotu a čas, např. „Vlož do horkovzdušné fritézy na 200 °C na 12–15 minut, v polovině otoč.“ Ostatní (rýže, těstoviny, omáčky, wok) na sporáku.
 - Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (Kralupy nad Vltavou: ${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
 - Přednostně používej suroviny z katalogu níže.
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}
@@ -157,6 +158,7 @@ export async function adaptRecipe({ settings, recipe, instruction }) {
   const prompt = `Uprav tento recept podle přání: „${instruction}“.
 - Změň jen to, co je potřeba (suroviny, množství, kroky postupu, případně název). Zbytek nech stejný.
 - Dodrž FIT styl a nikdy nepoužívej: ${settings.avoid}.
+- Vybavení kuchyně: ${settings.equipment || 'trouba, sporák'} (horkovzdušnou fritézu používej přednostně, kde to dává smysl).
 - Náhrada musí být běžně dostupná v českém supermarketu. Přepočítej makra na porci.
 ${unitRules(settings.portions)}
 
