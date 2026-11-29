@@ -3,13 +3,15 @@
 // - knihovna Firebase (verzovaná URL): z uložené kopie
 // - fotky jídel: z uložené kopie, na pozadí se obnoví
 // Firestore, Gemini a vyhledávání fotek jdou mimo service worker (Firestore má vlastní offline paměť).
-const APP = 'woknroll-app-v11';
+const APP = 'woknroll-app-v12';
 const IMG = 'woknroll-img-v1';
 const FB = 'https://www.gstatic.com/firebasejs/13.3.0/';
+const MODULES = ['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
+  'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'firebase-config'];
 const PRECACHE = [
-  './', 'index.html', 'manifest.json', 'css/app.css',
-  'js/app.js', 'js/ai.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/tips.js', 'js/nutrition.js', 'js/diary.js', 'js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', 'js/training.js', 'js/exercises.js', 'js/foods-basic.js', 'js/exercise-steps-cs.js', 'js/firebase-config.js',
-  'data/deals.json', 'icons/apple-touch-icon.png', 'icons/logo.svg', 'icons/icon-192.png',
+  './', 'index.html', 'manifest.json', 'css/app.css', 'data/deals.json',
+  'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/logo.svg',
+  ...MODULES.map((m) => `js/${m}.js`),
   FB + 'firebase-app.js', FB + 'firebase-auth.js', FB + 'firebase-firestore.js',
 ];
 
@@ -53,7 +55,10 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) return e.respondWith(networkFirst(req));
+  if (url.origin === self.location.origin) {
+    if (req.cache === 'no-store' || req.cache === 'reload') return; // kontrola verze a vynucené obnovení jdou přímo na síť
+    return e.respondWith(networkFirst(req));
+  }
   if (req.url.startsWith(FB)) return e.respondWith(cacheFirst(req, APP));
   if (/staticflickr\.com$|^api\.openverse\.org$/.test(url.hostname) && (req.destination === 'image' || /\/thumb\/|\.jpe?g$/.test(url.pathname))) {
     return e.respondWith(staleWhileRevalidate(req));

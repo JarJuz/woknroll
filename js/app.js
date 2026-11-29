@@ -85,11 +85,11 @@ document.addEventListener('click', async (e) => {
     case 'check-update': {
       toast('Kontroluji…');
       try {
-        const txt = await (await fetch('js/version.js', 'js/core.js', 'js/view-recipes.js', 'js/view-week.js', 'js/view-shop.js', 'js/view-tips.js', 'js/view-settings.js', 'js/cook.js', 'js/dictation.js', 'js/training.js', 'js/exercises.js', 'js/foods-basic.js', 'js/exercise-steps-cs.js', { cache: 'no-store' })).text();
+        const txt = await (await fetch(`js/version.js?t=${Date.now()}`, { cache: 'no-store' })).text();
         const n = +(txt.match(/n:\s*(\d+)/) || [])[1];
         if (n > VERSION.n) { toast(`Načítám verzi ${n}…`); await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {}))); location.reload(); }
         else toast(`✓ Máte nejnovější verzi ${VERSION.n}`);
-      } catch { toast('Nejde ověřit – jste offline?'); }
+      } catch (e) { toast(navigator.onLine ? `Nejde ověřit verzi: ${e.message}` : 'Nejde ověřit – jste offline.'); }
       break;
     }
     case 'person-add': update((s) => { s.settings.people = [...(s.settings.people || []), { id: `osoba${Date.now().toString(36)}`, name: '', sex: 'f', age: 30, height: 170, weight: 70, activity: 1.35, goal: 'keep' }]; s.settings.portions = s.settings.people.length; }); break;
@@ -359,7 +359,10 @@ import('./sync.js').then((m) => { syncApi = m; setDiarySync(m); m.initSync((st) 
 // ---------- automatická aktualizace ----------
 // GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
 // novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
-const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/diary.js', 'js/version.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+// seznam souborů appky (stejný jako offline paměť v sw.js – jediné místo, kde se udržuje)
+const APP_FILES = ['index.html', 'manifest.json', 'css/app.css', 'data/deals.json', 'icons/logo.svg',
+  ...['app', 'ai', 'store', 'sync', 'catalog', 'seed', 'tips', 'nutrition', 'diary', 'version', 'core', 'view-recipes', 'view-week',
+    'view-shop', 'view-tips', 'view-settings', 'cook', 'dictation', 'training', 'exercises', 'foods-basic', 'exercise-steps-cs', 'firebase-config'].map((m) => `js/${m}.js`)];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {
