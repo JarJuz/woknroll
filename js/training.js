@@ -46,14 +46,19 @@ function overload(ex, it, last) {
   if (!last || ex.cardio || isHold(ex)) return null;
   const done = (last.item.sets || []).filter((s) => +s.r);
   if (!done.length) return null;
-  const target = maxReps(it.sets?.[0]?.plan) || maxReps(last.item.sets?.[0]?.plan) || 10;
   const kgs = done.map((s) => +s.kg || 0); const top = Math.max(...kgs);
-  const reps = done.map((s) => +s.r);
-  const allHit = done.every((s) => +s.r >= target && (+s.kg || 0) >= top);
+  // pracovní série = ty s nejvyšší váhou (rozcvičkové s menší váhou se nepočítají)
+  const work = top ? done.filter((s) => +s.kg === top) : done;
+  const reps = work.map((s) => +s.r);
+  // cíl: z plánu šablony, jinak podle stylu – síla (do 6 opak.) → 6, objem (7–10) → 10, vytrvalost (11+) → 15
+  const typical = Math.max(...reps);
+  const target = maxReps(it.sets?.[0]?.plan) || maxReps(last.item.sets?.[0]?.plan) || (typical <= 6 ? typical : typical <= 10 ? 10 : 15); // síla: cíl = tvůj počet (5×5, 6×3…)
+  const allHit = reps.every((r) => r >= target);
+  const fmt = (x) => String(x).replace('.', ',');
   if (!top) return allHit ? { text: `📈 Minule všechny série na ${target}+ opakování – přidej 1–2 opakování nebo zátěž.` } : null;
   const step = ['nohy', 'hyzde'].includes(ex.part) || /Deadlift|Squat|Leg_Press/.test(ex.key) ? 5 : ['biceps', 'triceps', 'ramena'].includes(ex.part) ? 1 : 2.5;
-  if (allHit) return { kg: top + step, text: `📈 Minule ${reps.join(', ')} opak. s ${top} kg – zkus dnes ${String(top + step).replace('.', ',')} kg.` };
-  return { kg: top, text: `🎯 Zopakuj ${String(top).replace('.', ',')} kg a přidej opakování (minule ${reps.join(', ')}, cíl ${target}).` };
+  if (allHit) return { kg: top + step, text: `📈 Minule ${reps.join(', ')} opak. s ${fmt(top)} kg (cíl ${target}) – zkus dnes ${fmt(top + step)} kg.` };
+  return { kg: top, text: `🎯 Zůstaň na ${fmt(top)} kg a zkus přidat opakování (minule ${reps.join(', ')}, cíl ${target}). Pak přidáme váhu.` };
 }
 
 // ---------- odhad kalorií ----------

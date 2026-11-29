@@ -6,7 +6,7 @@ export const DB_BASE = `https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@${D
 export const imgUrl = (id, n = 0) => (id ? `${DB_BASE}/exercises/${id}/${n}.jpg` : null);
 
 export const PARTS = [
-  { id: 'hrudnik', label: 'Hrudník', emoji: '🫁' }, { id: 'zada', label: 'Záda', emoji: '🔙' },
+  { id: 'hrudnik', label: 'Hrudník', emoji: '🫁' }, { id: 'zada', label: 'Záda', emoji: '🧗' },
   { id: 'ramena', label: 'Ramena', emoji: '🤷' }, { id: 'biceps', label: 'Biceps', emoji: '💪' },
   { id: 'triceps', label: 'Triceps', emoji: '🦾' }, { id: 'nohy', label: 'Nohy', emoji: '🦵' },
   { id: 'hyzde', label: 'Hýždě', emoji: '🍑' }, { id: 'lytka', label: 'Lýtka', emoji: '🦶' },
