@@ -107,4 +107,8 @@ export const CATALOG = Object.fromEntries(
   Object.entries(C).map(([id, [name, unit, price, cat, label]]) => [id, { id, name, unit, price, cat, label: label || unit }])
 );
 
+// Méně obvyklé suroviny: nezakazujeme je, ale Gemini je dává jen výjimečně a losování je nepreferuje.
+export const RARE = new Set(['edamame', 'quinoa', 'bulgur', 'cizrna', 'gochujang', 'rybi-omacka', 'sriracha', 'koriandr', 'mata', 'nudle-celozrnne', 'zeli-cinske', 'chrest', 'susena-rajcata']);
+export const RARE_WORDS = /edamame|quinoa|quinoy|bulgur|cizrn|gochujang|rybí omáčk|sriracha|koriandr|máta|soba|pak choi|tahini|miso|kimchi|tofu|tempeh|nori|wasabi|mirin|harissa|tamarind|kokosov|lemongrass|citronová tráva|galangal|chia|kuskus/i;
+
 export const PROTEINS = ['kuře', 'hovězí', 'vepřové', 'krůtí', 'krevety', 'ryba', 'vejce', 'vege'];

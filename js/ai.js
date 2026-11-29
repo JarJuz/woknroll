@@ -1,4 +1,4 @@
-import { CATALOG, CATEGORIES, PROTEINS } from './catalog.js';
+import { CATALOG, CATEGORIES, PROTEINS, RARE } from './catalog.js';
 
 // ---------- Gemini: společné části ----------
 export const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
@@ -77,7 +77,20 @@ function normalizeRecipe(r, settings, id, source) {
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // ---------- Gemini: generování nových receptů ----------
-export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], liked = [], disliked = [] }) {
+// Chuťový profil sestavený z toho, co v appce děláme (hodnocení, oblíbené, uvařené, nahrazené suroviny…).
+function tasteBlock(t = {}) {
+  const line = (label, arr, n = 12) => (arr && arr.length ? `- ${label}: ${arr.slice(0, n).join('; ')}.` : '');
+  const lines = [
+    line('Tato jídla nám chutnala nebo je vaříme často – navrhuj jídla v podobném duchu (podobné chutě a suroviny), ale NE stejná jídla', t.liked, 15),
+    line('Suroviny, které v oblíbených jídlech používáme nejčastěji – používej je rádi', t.likedIngredients, 15),
+    line('Tato jídla nám nechutnala nebo jsme je skryli – vyhni se podobným', t.disliked, 15),
+    line('Tyto suroviny jsme v receptech nahrazovali – spíš je nepoužívej', t.replaced, 12),
+  ].filter(Boolean);
+  return lines.length ? `\nNAŠE CHUTĚ (učíme se z toho, co v appce děláme – ber to vážně):\n${lines.join('\n')}\n` : '';
+}
+
+export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], taste = {} }) {
+  const rareNames = [...RARE].map((id) => CATALOG[id]?.name).filter(Boolean).join(', ');
   const prompt = `Jsi kuchař a výživový poradce. Vymysli ${count} NOVÝCH receptů na OBĚD pro ${settings.portions} osoby.
 
 Pravidla:
@@ -91,9 +104,11 @@ Pravidla:
 - Přednostně používej suroviny z katalogu níže.
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}
 ${dealItems.length ? `- ŠETŘÍME: postav recepty hlavně na surovinách, které jsou tento týden v akci (hlavní bílkovina má být z tohoto seznamu): ${dealItems.join('; ')}.` : ''}
-${liked.length ? `- Tato jídla nám chutnala, inspiruj se jejich stylem: ${liked.slice(0, 15).join('; ')}.` : ''}
-${disliked.length ? `- Tato jídla nám nechutnala, vyhni se podobným: ${disliked.slice(0, 15).join('; ')}.` : ''}
-${cuisine ? `- Kuchyně: ${cuisine}.` : '- Střídej kuchyně z celého světa (asijské častěji).'}
+${cuisine ? `- Kuchyně: ${cuisine}.` : '- Střídej kuchyně (asijské častěji), ale vždy v podobě, kterou zvládne a ocení běžná česká domácnost.'}
+- Většinou ZNÁMÁ a oblíbená jídla (kuře na různé způsoby, steaky, smažená rýže, teriyaki, kung pao, těstoviny, pečené brambory, špízy…), občas něco nového.
+- SUROVINY: hlavně BĚŽNÉ, které zná každá česká domácnost a jsou vždy v Lidlu, Tesku, Bille i Penny (kuřecí a krůtí maso, hovězí, vepřové, rýže, brambory, těstoviny, běžná zelenina, jogurt, tvaroh, vejce, sójovka, česnek, zázvor…).
+- Méně obvyklé suroviny (${rareNames} apod.) použij jen výjimečně: nejvýš v jednom z ${count} receptů a jen jednu. Ne jako samozřejmou přílohu.
+${tasteBlock(taste)}
 - Nesmí se opakovat tato jídla: ${existingNames.slice(-80).join('; ') || '(zatím žádná)'}.
 ${unitRules(settings.portions)}
 

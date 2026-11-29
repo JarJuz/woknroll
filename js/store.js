@@ -26,6 +26,8 @@ const empty = () => ({
   ratings: {},        // id receptu -> 1 (chutnalo) | -1 (nechutnalo)
   lastPlanned: {},    // id receptu -> datum, kdy byl naposledy v plánu
   leftover: [false, false, false, false, false, false, false], // den = zbytky z předchozího dne
+  cooked: {},         // id receptu -> kolikrát jsme ho opravdu uvařili (tlačítko Hotovo v režimu vaření)
+  replaced: {},       // název suroviny -> kolikrát jsme ji v receptu nahrazovali (⇄)
 });
 export const SYNC_KEYS = Object.keys(empty());
 

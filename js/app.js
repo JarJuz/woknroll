@@ -1,4 +1,4 @@
-import { CATALOG, CATEGORIES, PROTEINS } from './catalog.js';
+import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, fetchImage } from './ai.js';
@@ -89,6 +89,23 @@ function filtered() {
   });
 }
 
+// ---------- chuťový profil (učí se z toho, co v appce děláme) ----------
+const rareCount = (r) => r.ingredients.filter((i) => RARE.has(i.catalogId) || RARE_WORDS.test(i.name)).length;
+function tasteProfile() {
+  const st = S();
+  const score = (r) => (st.ratings[r.id] === 1 ? 3 : 0) + (st.favs.includes(r.id) ? 2 : 0) + Math.min(st.cooked[r.id] || 0, 5) * 2;
+  const likedR = allRecipes().filter((r) => st.ratings[r.id] !== -1 && score(r) > 0).sort((a, b) => score(b) - score(a));
+  const freq = {};
+  likedR.forEach((r) => r.ingredients.forEach((i) => { if (i.category !== 'spiz') freq[i.name] = (freq[i.name] || 0) + score(r); }));
+  const dislikedR = allRecipes().filter((r) => st.ratings[r.id] === -1 || st.hidden.includes(r.id));
+  return {
+    liked: likedR.map((r) => r.name + (st.cooked[r.id] ? ` (uvařeno ${st.cooked[r.id]}×)` : '')),
+    likedIngredients: Object.entries(freq).sort((a, b) => b[1] - a[1]).map(([n]) => n),
+    disliked: dislikedR.map((r) => r.name),
+    replaced: Object.entries(st.replaced || {}).sort((a, b) => b[1] - a[1]).map(([n, c]) => (c > 1 ? `${n} (${c}×)` : n)),
+  };
+}
+
 // ---------- plán ----------
 const DAY_MS = 864e5;
 const daysAgo = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / DAY_MS : Infinity);
@@ -99,7 +116,16 @@ function pickRandom(exclude, prevProtein, usedCuisines) {
   const fresh = pool.filter((r) => daysAgo(st.lastPlanned[r.id]) > 21);
   const use = fresh.length ? fresh : pool;
   if (!use.length) return null;
-  const scored = use.map((r) => ({ r, s: Math.random() + (r.protein !== prevProtein ? 1 : 0) + (usedCuisines.includes(r.cuisine) ? 0 : 0.6) + (st.favs.includes(r.id) ? 0.4 : 0) + (st.ratings[r.id] === 1 ? 0.8 : 0) }));
+  const likedIng = new Set(tasteProfile().likedIngredients.slice(0, 15));
+  const replaced = new Set(Object.keys(st.replaced || {}));
+  const scored = use.map((r) => {
+    const known = st.ratings[r.id] === 1 || st.favs.includes(r.id) || st.cooked[r.id];
+    const likedHits = r.ingredients.filter((i) => likedIng.has(i.name)).length;
+    const replacedHits = r.ingredients.filter((i) => replaced.has(i.name)).length;
+    return { r, s: Math.random() + (r.protein !== prevProtein ? 1 : 0) + (usedCuisines.includes(r.cuisine) ? 0 : 0.6)
+      + (st.favs.includes(r.id) ? 0.4 : 0) + (st.ratings[r.id] === 1 ? 0.8 : 0) + Math.min(st.cooked[r.id] || 0, 3) * 0.2
+      + Math.min(likedHits * 0.15, 0.6) - replacedHits * 0.4 - (known ? 0 : rareCount(r) * 0.5) };
+  });
   scored.sort((a, b) => b.s - a.s);
   return scored[0].r.id;
 }
@@ -410,6 +436,15 @@ function viewSettings() {
       <p class="muted">Fotky se berou zdarma a bez klíče z Openverse (Creative Commons), jsou jen ilustrační. Pokud máš starší Pexels klíč, můžeš ho zadat.</p>
       <label>Pexels klíč (nepovinné)<input type="password" name="pexelsKey" value="${esc(s.pexelsKey)}" autocomplete="off"></label>
     </fieldset>
+    <fieldset>
+      <legend>🧠 Co appka ví o vašich chutích</legend>
+      ${(() => {
+        const t = tasteProfile();
+        const li = (label, arr) => `<p><b>${label}:</b> ${arr.length ? esc(arr.slice(0, 10).join(', ')) : '<span class="muted">zatím nic</span>'}</p>`;
+        return `<p class="muted">Učí se z hodnocení 👍👎, oblíbených ♥, uvařených jídel (tlačítko „Hotovo“ v režimu vaření), skrytých receptů a surovin, které nahrazujete ⇄. Gemini to dostává s každým požadavkem a losování týdne podle toho vybírá.</p>
+          ${li('Chutná vám', t.liked)}${li('Oblíbené suroviny', t.likedIngredients)}${li('Nechutná / skryté', t.disliked)}${li('Často nahrazujete', t.replaced)}`;
+      })()}
+    </fieldset>
     <div class="row"><button class="btn primary" type="submit">Uložit</button>
     <button class="btn ghost" type="button" data-action="unhide">Obnovit skryté recepty (${S().hidden.length})</button></div>
   </form>`;
@@ -593,7 +628,7 @@ document.addEventListener('click', async (e) => {
     case 'cook-close': view.cook = null; setWakeLock(false); render(); break;
     case 'cook-ing': view.cook.showIng = !view.cook.showIng; render(); break;
     case 'cook-step': view.cook.step += +el.dataset.v; view.cook.showIng = false; render(); break;
-    case 'cook-done': { const cid = view.cook.id; view.cook = null; setWakeLock(false); view.modal = cid; render(); toast('Dobrou chuť! Ohodnoťte, jak chutnalo 👇'); break; }
+    case 'cook-done': { const cid = view.cook.id; update((s) => { s.cooked[cid] = (s.cooked[cid] || 0) + 1; }, { silent: true }); view.cook = null; setWakeLock(false); view.modal = cid; render(); toast('Dobrou chuť! Ohodnoťte, jak chutnalo 👇'); break; }
     case 'timer': {
       try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch {}
       timers.push({ id: String(Date.now()), label: `${el.dataset.label} · ${el.dataset.min} min`, end: Date.now() + +el.dataset.min * 60000, done: false });
@@ -618,6 +653,7 @@ document.addEventListener('click', async (e) => {
     case 'subst': {
       const r = getRecipe(id);
       const ing = r.ingredients[+el.dataset.i];
+      update((s) => { s.replaced[ing.name] = (s.replaced[ing.name] || 0) + 1; }, { silent: true });
       await doAdapt(r, `Nemám / nechci surovinu „${ing.name}“. Nahraď ji něčím vhodným a běžně dostupným (případně ji vynech, pokud není potřeba).`);
       break;
     }
@@ -655,8 +691,7 @@ document.addEventListener('click', async (e) => {
       g.busy = true; g.err = ''; render();
       try {
         const st = S();
-        const names = (v) => allRecipes().filter((r) => st.ratings[r.id] === v).map((r) => r.name);
-        const recipes = await generateRecipes({ settings: st.settings, count: g.count, ingredients: g.ing, cuisine: g.cuisine, existingNames: allRecipes().map((r) => r.name), dealItems: fromDeals ? dealItems() : [], liked: names(1), disliked: names(-1) });
+        const recipes = await generateRecipes({ settings: st.settings, count: g.count, ingredients: g.ing, cuisine: g.cuisine, existingNames: allRecipes().map((r) => r.name), dealItems: fromDeals ? dealItems() : [], taste: tasteProfile() });
         update((s) => { s.aiRecipes = [...recipes, ...s.aiRecipes]; });
         view.aiOnly = false; view.q = ''; view.cuisine = ''; view.protein = '';
         toast(`Nové recepty: ${recipes.length} ${fromDeals ? '🏷️' : '✨'}`);

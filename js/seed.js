@@ -61,9 +61,9 @@ export const SEED = [
     ing: [['hovezi-platky', 350], ['ryze-jasmin', 150], ['paprika', 2], ['cibule', 1], ['cesnek', 2], ['zazvor', 10], ['sojova-omacka', 30], ['sezamovy-olej', 10]],
     steps: ['Uvař rýži.', 'Hovězí nakrájej na tenké nudličky a smíchej s lžící sójovky.', 'Na velmi rozpáleném woku opékej maso po dávkách 1–2 minuty a pak ho vyndej.', 'Orestuj papriku, cibuli, česnek a zázvor.', 'Vrať maso, přidej sójovku a sezamový olej a promíchej.'] },
 
-  { id: 's16', name: 'Kuřecí yakitori s rýží a edamame', cuisine: 'Japonská', emoji: '🍡', protein: 'kuře', time: 30, kcal: 560, p: 50, c: 60, f: 11, img: 'chicken yakitori skewers rice',
-    ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['edamame', 150], ['jarni-cibulka', 2], ['sojova-omacka', 30], ['med', 10], ['ryzovy-ocet', 10], ['sezam', 5]],
-    steps: ['Uvař rýži.', 'Kuře nakrájej na kostky a napíchej na špejle střídavě s kousky jarní cibulky.', 'Sójovku, med a ocet svař na hustou glazuru.', 'Špízy opékej 8 minut a během opékání je potírej glazurou.', 'Edamame uvař 4 minuty v osolené vodě. Podávej se sezamem.'] },
+  { id: 's16', name: 'Kuřecí yakitori s rýží a fazolkami', cuisine: 'Japonská', emoji: '🍡', protein: 'kuře', time: 30, kcal: 550, p: 49, c: 60, f: 11, img: 'chicken yakitori skewers rice',
+    ing: [['kureci-prsa', 400], ['ryze-jasmin', 140], ['fazolky', 250], ['jarni-cibulka', 2], ['sojova-omacka', 30], ['med', 10], ['ryzovy-ocet', 10], ['sezam', 5]],
+    steps: ['Uvař rýži.', 'Kuře nakrájej na kostky a napíchej na špejle střídavě s kousky jarní cibulky.', 'Sójovku, med a ocet svař na hustou glazuru.', 'Špízy opékej 8 minut a během opékání je potírej glazurou.', 'Fazolky vař 5 minut v osolené vodě. Podávej se sezamem.'] },
 
   { id: 's17', name: 'Vietnamská bun bowl s vepřovým', cuisine: 'Vietnamská', emoji: '🥗', protein: 'vepřové', time: 30, kcal: 570, p: 42, c: 66, f: 14, img: 'vietnamese bun noodle bowl pork',
     ing: [['vepr-kyta', 350], ['ryzove-nudle', 150], ['salat', 1], ['okurka', 1], ['mrkev', 100], ['mata', 1], ['koriandr', 1], ['arasidy', 20], ['rybi-omacka', 20], ['limetka', 2], ['med', 10], ['cesnek', 2], ['chilli', 1]],
