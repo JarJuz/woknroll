@@ -244,17 +244,18 @@ ${ITEMS_JSON}` },
 }
 
 // ---------- Gemini: co ještě sníst (podle zbytku denního cíle) ----------
-export async function suggestNextMeal({ settings, mealLabel, remaining, eatenToday, person }) {
+export async function suggestNextMeal({ settings, mealLabel, remaining, eatenToday, person, supps = '', gaps = null }) {
   const r = await callGemini(settings, `Navrhni 3 různé možnosti na ${mealLabel} pro člověka, kterému dnes ještě zbývá ${Math.round(remaining.kcal)} kcal a ${Math.round(remaining.p)} g bílkovin
 (sacharidy ${Math.round(remaining.c)} g, tuky ${Math.round(remaining.f)} g). Dnes už snědl/a: ${eatenToday || 'zatím nic'}.
 - Jednoduché, z běžných surovin z českého supermarketu, rychlá příprava (do 15 minut), nebo co se dá koupit hotové.
 - ${person.goal === 'lose' ? 'Cílem je hubnutí – sytá jídla s hodně bílkovinami a zeleninou.' : 'Vyvážené jídlo.'}
 - Máme rádi: ${settings.likes}. Nikdy nepoužívej: ${settings.avoid}.
 ${anyPregnant([person]) ? PREGNANCY_PROMPT : ''}
-${person.nausea ? '- Má teď těhotenské nevolnosti: navrhuj jídla, která se obvykle snáší dobře – menší porce, suchá (krekry, rohlík, rýže, brambory), studená nebo málo voňavá jídla, ne tučná ani kořeněná.\n' : ''}- Každá možnost ať se vejde do zbývajících kalorií (pokud zbývá málo, navrhni lehkou variantu).
-Vrať POUZE JSON pole 3 objektů: [{"title":"krátký název","desc":"1 věta co a jak","items":[{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]}]`, 0.9);
+${person.nausea ? '- Má teď těhotenské nevolnosti: navrhuj jídla, která se obvykle snáší dobře – menší porce, suchá (krekry, rohlík, rýže, brambory), studená nebo málo voňavá jídla, ne tučná ani kořeněná.\n' : ''}- Vitamíny a minerály: ${supps ? `bere doplňky ${supps} – to, co pokrývají, už jídlem honit nemusí. ` : ''}${gaps ? `Dnes zatím chybí (jídlo + doplňky vs. denní cíl): ${gaps}. Navrhuj jídla, která tyhle živiny doplní.` : `Odhadni z toho, co už snědl/a, které z živin (železo, vápník, vláknina, omega-3, jód, kyselina listová, vitamin D) jsou dnes nízko, a navrhuj jídla, která je doplní.`} Ke každé možnosti napiš do "boost", co hlavně doplňuje.
+- Každá možnost ať se vejde do zbývajících kalorií (pokud zbývá málo, navrhni lehkou variantu).
+Vrať POUZE JSON pole 3 objektů: [{"title":"krátký název","desc":"1 věta co a jak","boost":"např. železo, vláknina","items":[{"name":"","grams":číslo,"kcal":číslo,"p":číslo,"c":číslo,"f":číslo}]}]`, 0.9);
   const arr = (Array.isArray(r) ? r : r?.options || []).filter((o) => o && o.items);
-  return arr.map((o) => ({ title: String(o.title || 'Návrh'), desc: String(o.desc || ''), items: cleanItems(o.items) }));
+  return arr.map((o) => ({ title: String(o.title || 'Návrh'), desc: String(o.desc || ''), boost: String(o.boost || ''), items: cleanItems(o.items) }));
 }
 
 // ---------- Gemini: celý den jednou větou ----------

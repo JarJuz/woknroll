@@ -3,7 +3,7 @@
 // Data: localStorage (offline) + Firestore households/domov/diary/{RRRR-MM}, klíč „idOsoby|datum“.
 import { dailyKcal, personFactor, pregWeekNow, trainingBonus } from './nutrition.js';
 import { BASIC_FOODS } from './foods-basic.js';
-import { NUTRIENTS, VERDICT, foodWarnings, nutrientTarget, pregnancyAction, pregnancyChange, pregnancyKeydown, viewPregnancy } from './pregnancy.js';
+import { NUTRIENTS, SUPP_PRESETS, SUPP_UL, VERDICT, foodWarnings, nutrientTarget, suppTotals, suppText, suppsOf, pregnancyAction, pregnancyChange, pregnancyKeydown, viewPregnancy } from './pregnancy.js';
 import { burnedFor, initTraining, viewTraining, viewTrainingModal, trainingAction, trainingChange, trainingInput, trainingModalOpen, closeTrainingModal, trainingBack } from './training.js';
 
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
@@ -293,30 +293,64 @@ function frequentByMeal(p) {
 
 // ---------- vitamíny a minerály dne (odhad přes Gemini, uloží se ke dni) ----------
 const nutrSig = (list) => list.map((e) => `${e.name}:${Math.round(e.grams || 0)}:${e.portion || ''}`).sort().join('|');
-function nutrHtml(p, list) {
-  const { esc } = ctx;
+// Živiny dne: jídlo (odhad AI, uložený ke dni) + doplňky (přesně podle nastavení osoby)
+function nutrState(p, list) {
   const x = extraOf(p, dv.date);
   const saved = x.nutr;
-  const fresh = saved && saved.sig === nutrSig(list);
+  const fresh = !!saved && saved.sig === nutrSig(list);
+  const supp = suppTotals(p, x.suppSkip || {});
+  const rows = NUTRIENTS.map((n) => {
+    const t = nutrientTarget(n, p); const food = saved ? +saved.v[n.k] || 0 : 0; const sp = supp[n.k] || 0;
+    return { n, t, food, supp: sp, total: food + sp, pct: Math.round(((food + sp) / t) * 100) };
+  });
+  return { x, saved, fresh, supp, rows };
+}
+const fmtN = (v) => (v >= 10 ? String(Math.round(v)) : (Math.round(v * 10) / 10).toLocaleString('cs-CZ'));
+function suppHtml(p) {
+  const { esc } = ctx;
+  const x = extraOf(p, dv.date); const skip = x.suppSkip || {};
+  const list = suppsOf(p);
+  const f = dv.suppForm;
+  return `<div class="supps">
+    <h4>💊 Doplňky stravy <span class="muted small">· počítají se každý den, když je neodškrtneš</span></h4>
+    ${list.map((sp) => `<div class="supp-row"><label class="toggle"><input type="checkbox" data-action="d-supp-take" data-id="${esc(sp.id)}" ${skip[sp.id] ? '' : 'checked'}>
+      <span><b>${esc(sp.name)}</b>${+sp.qty > 1 ? ` ${sp.qty}×` : ''} <span class="muted small">${esc(suppText(sp))}</span></span></label>
+      <button class="icon small" data-action="d-supp-del" data-id="${esc(sp.id)}" title="Odebrat doplněk">✕</button></div>`).join('') || '<p class="muted small">Zatím žádné. Přidej, co bereš – živiny z nich se přičtou k jídlu.</p>'}
+    ${f ? `<div class="supp-form">
+      <label class="fld">Předvolba<select id="d-supp-preset"><option value="">– vlastní –</option>${SUPP_PRESETS.map((pr, i) => `<option value="${i}" ${f.preset === String(i) ? 'selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></label>
+      <label class="fld">Název<input id="d-supp-name" value="${esc(f.name || '')}"></label>
+      <p class="muted small">Obsah v 1 tabletě/kapsli${f.note ? ` (${esc(f.note)})` : ''} – zkontroluj podle obalu:</p>
+      <div class="pc-grid">${NUTRIENTS.filter((n) => n.k !== 'vlaknina').map((n) => `<label class="fld">${n.label} (${n.unit})<input id="d-supp-${n.k}" type="number" inputmode="decimal" value="${esc(f.n?.[n.k] ?? '')}"></label>`).join('')}
+        <label class="fld">Kusů denně<input id="d-supp-qty" type="number" inputmode="numeric" value="${esc(f.qty ?? 1)}"></label></div>
+      <div class="row"><button class="btn primary" data-action="d-supp-save">Přidat</button><button class="btn ghost" data-action="d-supp-cancel">Zrušit</button></div></div>`
+    : `<div class="row">${list.length ? '' : SUPP_PRESETS.slice(0, 3).map((pr, i) => `<button class="chip small" data-action="d-supp-quick" data-i="${i}">+ ${esc(pr.name)}</button>`).join('')}<button class="chip small" data-action="d-supp-new">+ Jiný doplněk</button></div>`}
+  </div>`;
+}
+function nutrHtml(p, list) {
+  const { esc } = ctx;
+  const { saved, fresh, supp, rows } = nutrState(p, list);
   const preg = pregWeekNow(p) != null;
   const g = dv.nutrBusy;
-  let body = '';
-  if (saved) {
-    body = NUTRIENTS.map((n) => {
-      const t = nutrientTarget(n, p); const v = +saved.v[n.k] || 0; const pct = Math.round((v / t) * 100);
-      return `<div class="mbar nutr"><div class="mbar-top"><span>${n.label}</span><span><b>${v >= 10 ? Math.round(v) : (Math.round(v * 10) / 10).toLocaleString('cs-CZ')}</b> / ${t} ${n.unit} <span class="muted">(${pct} %)</span></span></div>
-        <div class="mbar-track"><div class="mbar-fill ${pct < 50 ? 'low' : pct < 80 ? 'mid' : ''}" style="width:${Math.min(100, pct)}%"></div></div>
-        ${pct < 50 ? `<p class="muted small">Dobré zdroje: ${esc(n.src)}</p>` : ''}</div>`;
-    }).join('') + (saved.v.tips?.length ? `<ul class="pg-tips">${saved.v.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
-  }
+  const hasSupp = Object.keys(supp).length > 0;
+  const over = Object.entries(SUPP_UL).filter(([k, ul]) => (supp[k] || 0) > ul).map(([k, ul]) => `${NUTRIENTS.find((n) => n.k === k).label}: z doplňků ${fmtN(supp[k])} (bezpečný limit ${ul})`);
+  const bars = (saved || hasSupp) ? rows.map((r) => {
+    const fw = Math.min(100, (r.food / r.t) * 100); const sw = Math.min(100 - fw, (r.supp / r.t) * 100);
+    return `<div class="mbar nutr"><div class="mbar-top"><span>${r.n.label}</span><span><b>${fmtN(r.total)}</b> / ${r.t} ${r.n.unit} <span class="muted">(${r.pct} %)</span></span></div>
+      <div class="mbar-track split"><div class="mbar-fill ${!saved ? '' : r.pct < 50 ? 'low' : r.pct < 80 ? 'mid' : ''}" style="width:${fw}%"></div><div class="mbar-supp" style="width:${sw}%"></div></div>
+      ${r.supp ? `<p class="muted small">${saved ? `jídlo ${fmtN(r.food)} + ` : ''}💊 doplňky ${fmtN(r.supp)} ${r.n.unit}</p>` : ''}
+      ${saved && r.pct < 50 ? `<p class="muted small">Dobré zdroje: ${esc(r.n.src)}</p>` : ''}</div>`;
+  }).join('') : '';
   return `<section class="diary-card">
     <h3>🔬 Vitamíny a minerály dne</h3>
-    ${!list.length ? '<p class="muted small">Až zapíšeš jídlo, spočítám kyselinu listovou, jód, železo, vápník, omega-3, vitamin D a vlákninu.</p>' : `
-    ${body}
+    ${bars}
+    ${!saved && hasSupp ? '<p class="muted small">Zatím jen doplňky – jídlo dne spočítá tlačítko níže.</p>' : ''}
+    ${over.length ? `<p class="err">⚠️ ${esc(over.join(' · '))} – poraď se s lékařem nebo lékárníkem.</p>` : ''}
+    ${saved?.v.tips?.length && fresh ? `<ul class="pg-tips">${saved.v.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     ${saved && !fresh ? '<p class="muted small">Jídlo dne se od výpočtu změnilo.</p>' : ''}
-    <button class="btn small ${saved ? 'ghost' : 'primary'}" data-action="d-nutr" ${g ? 'disabled' : ''}>${g ? '<span class="spin dark"></span> Počítám…' : saved ? '🔄 Přepočítat' : '🔬 Spočítat z dnešního jídla'}</button>
+    ${list.length ? `<button class="btn small ${saved ? 'ghost' : 'primary'}" data-action="d-nutr" ${g ? 'disabled' : ''}>${g ? '<span class="spin dark"></span> Počítám…' : saved ? '🔄 Přepočítat jídlo' : '🔬 Spočítat z dnešního jídla'}</button>` : '<p class="muted small">Až zapíšeš jídlo, spočítám z něj kyselinu listovou, jód, železo, vápník, omega-3, vitamin D a vlákninu.</p>'}
     ${dv.nutrErr ? `<p class="err">${esc(dv.nutrErr)}</p>` : ''}
-    <p class="muted small">Odhad AI jen z jídla${preg ? ` – ${x.vit ? 'prenatální vitamíny (zaškrtnuté) se nepočítají, ty obvykle pokryjí kyselinu listovou, jód a často i D a DHA' : 'prenatální vitamíny se nepočítají'}` : ''}. Cíle: ${preg ? 'doporučení pro těhotné' : 'běžná denní doporučení'}.</p>`}
+    ${suppHtml(p)}
+    <p class="muted small">Jídlo = odhad AI, doplňky podle zadaného složení. Cíle: ${preg ? 'doporučení pro těhotné' : 'běžná denní doporučení'}. „💡 Co ještě sníst?“ navrhuje hlavně to, co chybí.</p>
   </section>`;
 }
 
@@ -336,7 +370,7 @@ function checklistHtml(p) {
     <div class="water"><span>💧 Voda <b>${w}</b>/${goal} sklenic <span class="muted">(${(w * 0.25).toLocaleString('cs-CZ')} l)</span></span>
       <span><button class="icon small" data-action="d-water" data-v="-1" ${w ? '' : 'disabled'}>−</button> <button class="icon small" data-action="d-water" data-v="1">+</button></span></div>
     <div class="glasses">${[...Array(goal)].map((_, i) => `<span class="${i < w ? 'full' : ''}">💧</span>`).join('')}</div>
-    ${preg ? `<label class="toggle"><input type="checkbox" data-action="d-vit" ${x.vit ? 'checked' : ''}> 💊 Prenatální vitamíny</label>` : ''}
+    ${preg && !suppsOf(p).length ? `<label class="toggle"><input type="checkbox" data-action="d-vit" ${x.vit ? 'checked' : ''}> 💊 Prenatální vitamíny <span class="muted small">(nebo je přidej níže v 🔬 jako doplněk)</span></label>` : ''}
   </section>`;
 }
 function weightHtml(p) {
@@ -446,6 +480,7 @@ export function viewDiaryModal() {
         ${(g.options || []).map((o, i) => { const t = o.items.reduce((a, x) => ({ k: a.k + x.kcal, p: a.p + x.p }), { k: 0, p: 0 }); return `<div class="sug">
           <b>${esc(o.title)}</b> <span class="muted">${Math.round(t.k)} kcal · ${Math.round(t.p)} g B</span>
           <p class="small">${esc(o.desc)}</p>
+          ${o.boost ? `<p class="small boost">🔬 Doplní: ${esc(o.boost)}</p>` : ''}
           <p class="muted small">${o.items.map((x) => `${esc(x.name)} ${Math.round(x.grams)} g`).join(' · ')}</p>
           <button class="btn small primary" data-action="d-sug-add" data-i="${i}">+ Přidat do: ${meal.label}</button></div>`; }).join('')}
         ${g.options && !g.busy ? '<button class="btn ghost small" data-action="d-suggest-go">🔄 Jiné návrhy</button>' : ''}
@@ -552,7 +587,7 @@ function addEntries(es) {
   const p = person();
   setEntries(p, dv.date, [...entriesOf(p, dv.date), ...es]);
 }
-const closeAdd = () => { stopScan(); dv.add = null; dv.edit = null; dv.suggest = null; dv.day = null; };
+const closeAdd = () => { dv.suppForm = null; stopScan(); dv.add = null; dv.edit = null; dv.suggest = null; dv.day = null; };
 
 export async function diaryAction(a, el) {
   const { render, toast } = ctx;
@@ -664,6 +699,30 @@ export async function diaryAction(a, el) {
       dv.nutrBusy = false; render(); return true;
     }
     case 'd-water': { const p = person(); const x = extraOf(p, dv.date); setExtra(p, dv.date, { ...x, water: Math.max(0, (+x.water || 0) + +el.dataset.v) }); render(); return true; }
+    case 'd-supp-take': { const p = person(); const x = extraOf(p, dv.date); const skip = { ...(x.suppSkip || {}) }; if (el.checked) delete skip[el.dataset.id]; else skip[el.dataset.id] = true; setExtra(p, dv.date, { ...x, suppSkip: skip }); render(); return true; }
+    case 'd-supp-new': dv.suppForm = { qty: 1, n: {} }; render(); return true;
+    case 'd-supp-cancel': dv.suppForm = null; render(); return true;
+    case 'd-supp-quick': case 'd-supp-save': {
+      const p = person();
+      let sp;
+      if (a === 'd-supp-quick') { const pr = SUPP_PRESETS[+el.dataset.i]; sp = { name: pr.name, n: { ...pr.n }, qty: 1 }; }
+      else {
+        const v = (id) => +String(document.getElementById(id)?.value || '').replace(',', '.') || 0;
+        const n = {}; NUTRIENTS.forEach((x) => { const val = v(`d-supp-${x.k}`); if (val) n[x.k] = val; });
+        const name = document.getElementById('d-supp-name').value.trim();
+        if (!name || !Object.keys(n).length) { toast('Vyplň název a aspoň jednu živinu'); return true; }
+        sp = { name, n, qty: Math.max(1, Math.round(v('d-supp-qty')) || 1) };
+      }
+      sp.id = newEntryId();
+      ctx.update((s) => { const me = s.settings.people.find((x) => x.id === p.id); if (me) me.supps = [...suppsOf(me), sp]; });
+      dv.suppForm = null; toast(`💊 ${sp.name} – počítá se každý den`); render(); return true;
+    }
+    case 'd-supp-del': {
+      const p = person(); const sp = suppsOf(p).find((x) => x.id === el.dataset.id);
+      if (!sp || !confirm(`Odebrat doplněk „${sp.name}“?`)) return true;
+      ctx.update((s) => { const me = s.settings.people.find((x) => x.id === p.id); if (me) me.supps = suppsOf(me).filter((x) => x.id !== sp.id); });
+      return true;
+    }
     case 'd-vit': { const p = person(); setExtra(p, dv.date, { ...extraOf(p, dv.date), vit: el.checked }); return true; }
     case 'd-weight-save': {
       const kg = +String(document.getElementById('d-weight').value).replace(',', '.');
@@ -713,7 +772,10 @@ export async function diaryAction(a, el) {
       g.meal = document.getElementById('d-sug-meal')?.value || g.meal;
       g.remaining = { kcal: Math.max(0, t.kcal - tot.kcal), p: Math.max(0, t.p - tot.p), c: Math.max(0, t.c - tot.c), f: Math.max(0, t.f - tot.f) };
       g.busy = true; g.err = ''; g.options = null; render();
-      try { g.options = await ctx.suggest({ mealLabel: MEALS.find((m) => m.id === g.meal).label.toLowerCase(), remaining: g.remaining, eatenToday: list.map((e) => e.name).join(', '), person: p }); }
+      const ns = nutrState(p, list);
+      const supps = suppsOf(p).filter((sp) => !(ns.x.suppSkip || {})[sp.id]).map((sp) => `${sp.name} (${suppText(sp)})`).join('; ');
+      const gaps = ns.saved && ns.fresh ? ns.rows.filter((r) => r.pct < 80).map((r) => `${r.n.label} ${fmtN(r.total)}/${r.t} ${r.n.unit}`).join(', ') : null;
+      try { g.options = await ctx.suggest({ mealLabel: MEALS.find((m) => m.id === g.meal).label.toLowerCase(), remaining: g.remaining, eatenToday: list.map((e) => `${e.name}${e.grams ? ` ${Math.round(e.grams)} g` : ''}`).join(', '), person: p, supps, gaps }); }
       catch (e) { g.err = e.message; }
       g.busy = false; render(); return true;
     }
@@ -762,6 +824,11 @@ export async function diaryChange(e) {
   if (person() && trainingChange(e, person(), dv.date)) return true;
   if (person() && pregnancyChange(e, person(), ctx)) return true;
   if (e.target.dataset?.action === 'd-vit') { await diaryAction('d-vit', e.target); return true; }
+  if (e.target.id === 'd-supp-preset' && dv.suppForm) {
+    const pr = SUPP_PRESETS[+e.target.value];
+    dv.suppForm = pr ? { preset: e.target.value, name: pr.name, n: { ...pr.n }, note: pr.note, qty: 1 } : { preset: '', qty: 1, n: {} };
+    ctx.render(); return true;
+  }
   if (e.target.id === 'd-sug-meal' && dv.suggest) { dv.suggest.meal = e.target.value; ctx.render(); return true; }
   if (e.target.id === 'd-plate' && e.target.files?.[0] && dv.add) {
     dv.add.busy = true; dv.add.msg = ''; ctx.render();

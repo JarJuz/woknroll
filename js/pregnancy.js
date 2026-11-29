@@ -228,3 +228,28 @@ export function pregnancyChange(e, p, ctx) {
   return true;
 }
 export const pregnancyKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-pg-q') { e.preventDefault(); document.querySelector('[data-action=d-pg-check]')?.click(); return true; } return false; };
+
+// ---------- doplňky stravy (u osoby: p.supps = [{id, name, n: {folat, jod, …}, qty}]) ----------
+// Hodnoty předvoleb podle běžného složení na obalu – v appce jdou upravit (výrobci složení občas mění).
+export const SUPP_PRESETS = [
+  { name: 'Femibion 1', n: { folat: 800, jod: 150, vitd: 20 }, note: 'kyselina listová 400 µg + metafolin, jód, vitamin D, B a C, E' },
+  { name: 'Femibion 2 (tableta + kapsle)', n: { folat: 800, jod: 150, vitd: 20, omega3: 200 }, note: 'jako Femibion 1 + kapsle s DHA' },
+  { name: 'Vitamin D3 2000 IU', n: { vitd: 50 }, note: '2000 IU = 50 µg' },
+  { name: 'Vitamin D3 1000 IU', n: { vitd: 25 }, note: '1000 IU = 25 µg' },
+  { name: 'Omega-3 / DHA (1 kapsle)', n: { omega3: 250 }, note: 'zkontroluj EPA+DHA na obalu' },
+  { name: 'Železo (1 tableta)', n: { zelezo: 20 }, note: 'množství železa podle obalu' },
+  { name: 'Hořčík + vápník (1 tableta)', n: { vapnik: 300 }, note: 'vápník podle obalu' },
+];
+// Horní bezpečné limity pro příjem z doplňků (EFSA) – upozorníme, když je doplňky přesáhnou
+export const SUPP_UL = { folat: 1000, vitd: 100, jod: 600, zelezo: 45 };
+export const suppsOf = (p) => (Array.isArray(p.supps) ? p.supps : []);
+// Součet živin z doplňků za den (vynechané v daný den se nepočítají)
+export function suppTotals(p, skip = {}) {
+  const out = {};
+  for (const s of suppsOf(p)) {
+    if (skip[s.id]) continue;
+    for (const [k, v] of Object.entries(s.n || {})) out[k] = (out[k] || 0) + (+v || 0) * (+s.qty || 1);
+  }
+  return out;
+}
+export const suppText = (s) => NUTRIENTS.filter((n) => +s.n?.[n.k]).map((n) => `${n.label} ${s.n[n.k]} ${n.unit}`).join(', ');

@@ -462,9 +462,9 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 .sets input { width: 100%; min-width: 0; padding: 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: center; }
 .sets tr.done input { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); }
 .icon.on { background: var(--ok); border-color: var(--ok); color: #fff; }
-.cardio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
-.cardio-row label { display: grid; gap: 4px; font-size: .78rem; color: var(--muted); font-weight: 600; }
-.cardio-row input { padding: 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
+.cardio-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.cardio-row label { display: grid; min-width: 0; gap: 4px; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.cardio-row input { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); }
 .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .parts div { display: flex; justify-content: space-between; background: var(--surface-2); border-radius: 10px; padding: 8px 10px; font-size: .85rem; }
 .parts div.none { opacity: .45; }
@@ -527,3 +527,12 @@ label.btn.disabled { opacity: .6; pointer-events: none; }
 .mbar.nutr p { margin: 2px 0 0; }
 .mbar-fill.low { background: #DC2626; }
 .mbar-fill.mid { background: #D97706; }
+.mbar-track.split { display: flex; }
+.mbar-track.split .mbar-fill { border-radius: 99px 0 0 99px; }
+.mbar-supp { height: 100%; background: color-mix(in srgb, var(--ok) 45%, transparent); background-image: repeating-linear-gradient(45deg, transparent 0 3px, color-mix(in srgb, var(--surface) 40%, transparent) 3px 5px); border-radius: 0 99px 99px 0; }
+.supps { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.supps h4 { margin: 0 0 6px; }
+.supp-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
+.supp-row .toggle { flex: 1; min-width: 0; }
+.supp-form { margin-top: 8px; }
+.boost { color: var(--ok); font-weight: 600; }
