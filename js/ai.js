@@ -150,10 +150,14 @@ ${catalogBlock()}
 PŮVODNÍ RECEPT (JSON):
 ${JSON.stringify(src)}
 
-Vrať POUZE jeden JSON objekt upraveného receptu:
-${RECIPE_SCHEMA}`;
-  const r = await callGemini(settings, prompt, 0.4);
-  return normalizeRecipe(Array.isArray(r) ? r[0] : r, settings, newId('ai'), recipe.source === 'own' ? 'own' : 'ai');
+Vrať POUZE jeden JSON objekt upraveného receptu. Navíc vyplň pole "changes": krátký český popis změn pro uživatele,
+např. "Brokolice → zelené fazolky (250 g)" nebo "Med vynechán, sladkost dodá mrkev". Jednotlivé změny odděl středníkem.
+${RECIPE_SCHEMA.replace('"steps"', '"changes":"",\n"steps"')}`;
+  let r = await callGemini(settings, prompt, 0.4);
+  r = Array.isArray(r) ? r[0] : r;
+  const out = normalizeRecipe(r, settings, newId('ai'), recipe.source === 'own' ? 'own' : 'ai');
+  out.changes = String(r.changes || '').trim();
+  return out;
 }
 
 // ---------- Fotky jídel ----------
@@ -166,18 +170,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Openverse hledá podle názvů a štítků fotek, takže vrací i lidi, zvířata apod. Bereme jen fotky,
 // jejichž popis zmiňuje jídlo a aspoň 2 klíčová slova receptu. Radši žádná fotka než nesmyslná.
 const FOOD_RE = /food|dish|meal|dinner|lunch|bowl|plate|recipe|cuisine|cooking|cooked|homemade|restaurant|rice|noodle|pasta|spaghetti|penne|salad|steak|chicken|beef|pork|shrimp|prawn|salmon|curry|potato|skewer|stir.?fry/;
-const BAD_RE = /\b(woman|women|man|men|girl|boy|people|person|portrait|child|kid|baby|family|selfie|face|squirrel|bird|dog|cat|rooster|hen|cow|pig|animal|farm|zoo|wedding|party|market|street|store|shop|sign|menu|car|building|church|landscape|tree|flower|garden|alive|feather|mushroom|squid|octopus|mussel|clam|oyster|crab|lobster|scallop|calamari)s?\b/;
-const STOP = new Set(['with', 'and', 'the', 'food', 'dish', 'recipe', 'style', 'healthy', 'fresh']);
+const BAD_RE = /\b(woman|women|man|men|girl|boy|people|person|portrait|child|kid|baby|family|selfie|face|squirrel|bird|dog|cat|rooster|hen|cow|pig|animal|farm|zoo|wedding|party|market|street|store|shop|sign|menu|car|building|church|landscape|tree|flower|garden|alive|feather|mushroom|shiitake|squid|octopus|mussel|clam|oyster|crab|lobster|scallop|calamari)s?\b/;
+const STOP = new Set(['with', 'and', 'the', 'food', 'dish', 'recipe', 'style', 'healthy', 'fresh', 'asian']);
+// Druhy jídel: když fotka ukazuje polévku/pizzu/… a recept ne, je to jiné jídlo.
+const DISH_TYPES = ['soup', 'ramen', 'pho', 'noodle', 'pasta', 'spaghetti', 'pizza', 'burger', 'sandwich', 'wrap', 'taco', 'burrito', 'sushi', 'curry', 'salad', 'cake', 'dessert', 'pie', 'bread', 'cookie', 'ice cream', 'drink', 'beer', 'coffee', 'cocktail', 'pancake', 'dumpling', 'stew', 'omelet', 'breakfast', 'sausage', 'hot dog', 'fries'];
 const keywords = (q) => [...new Set(q.toLowerCase().match(/[a-z]+/g) || [])].filter((w) => w.length > 2 && !STOP.has(w));
 
 function rank(hits, query) {
   const kw = keywords(query);
-  const need = Math.min(2, kw.length);
+  const q = query.toLowerCase();
+  const need = Math.min(kw.length, Math.max(2, Math.ceil(kw.length / 2))); // aspoň polovina klíčových slov
   return hits
     .map((h) => {
       const text = `${h.title || ''} ${(h.tags || []).map((t) => t.name).join(' ')}`.toLowerCase();
       const score = kw.filter((w) => text.includes(w)).length;
-      const ok = !BAD_RE.test(text) && FOOD_RE.test(text) && score >= need && (h.width || 999) >= (h.height || 0) * 0.8;
+      const otherDish = DISH_TYPES.some((t) => !q.includes(t) && new RegExp(`\\b${t}(e?s)?\\b`).test(text));
+      const ok = !BAD_RE.test(text) && FOOD_RE.test(text) && !otherDish && score >= need && (h.width || 999) >= (h.height || 0) * 0.8;
       return { h, score: ok ? score : -1 };
     })
     .filter((x) => x.score >= 0)
@@ -195,7 +203,7 @@ function openverse(query, nth = 0) {
         if (!r.ok) return null;
         const pool = rank((await r.json()).results || [], query);
         const hit = pool[nth % (pool.length || 1)];
-        if (hit) return { v: 2, url: hit.url || hit.thumbnail, alt: hit.thumbnail, credit: `${hit.creator || 'autor'} / ${hit.source || 'Openverse'} (CC ${String(hit.license || '').toUpperCase()})`, link: hit.foreign_landing_url };
+        if (hit) return { v: 3, url: hit.url || hit.thumbnail, alt: hit.thumbnail, credit: `${hit.creator || 'autor'} / ${hit.source || 'Openverse'} (CC ${String(hit.license || '').toUpperCase()})`, link: hit.foreign_landing_url };
       } catch { return null; }
       await sleep(300);
     }
@@ -212,7 +220,7 @@ export function fetchImage(query, pexelsKey, nth = 0) {
   const p = pexelsKey && !nth
     ? fetch(`https://api.pexels.com/v1/search?per_page=1&orientation=landscape&query=${encodeURIComponent(query + ' food')}`, { headers: { Authorization: pexelsKey } })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => (d?.photos?.[0] ? { v: 2, url: d.photos[0].src.medium, credit: `${d.photos[0].photographer} / Pexels`, link: d.photos[0].url } : openverse(query)))
+        .then((d) => (d?.photos?.[0] ? { v: 3, url: d.photos[0].src.medium, credit: `${d.photos[0].photographer} / Pexels`, link: d.photos[0].url } : openverse(query)))
         .catch(() => openverse(query))
     : openverse(query, nth);
   pending.set(ck, p);

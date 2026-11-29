@@ -43,8 +43,8 @@ function fmtAmount(amount, unit, label) {
   return label && label !== 'ks' ? `${num(amount)}× ${label}` : `${num(amount)} ks`;
 }
 
-// v:2 = fotky z přísnějšího filtru; starší záznamy (i „nic nenalezeno“) bereme jako nenačtené
-const imgOf = (r) => { const v = S().images[r.id]; return v && v.v === 2 && v.url ? v : null; };
+// v:3 = fotky z přísnějšího filtru; starší záznamy (i „nic nenalezeno“) bereme jako nenačtené
+const imgOf = (r) => { const v = S().images[r.id]; return v && v.v === 3 && v.url ? v : null; };
 function imgStyle(r) {
   const img = imgOf(r);
   if (img?.url) return `background-image:url('${esc(img.url)}')`;
@@ -52,12 +52,12 @@ function imgStyle(r) {
   return '';
 }
 function loadImage(r) {
-  if (S().images[r.id]?.v === 2) return; // už hledáno novým filtrem (i když nic nenašel)
+  if (S().images[r.id]?.v === 3) return; // už hledáno novým filtrem (i když nic nenašel)
   const preload = (url) => new Promise((ok) => { if (!url) return ok(false); const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false); i.src = url; });
   fetchImage(r.img || r.name, S().settings.pexelsKey, (S().imgSkip || {})[r.id] || 0).then(async (img) => {
     // fotku ukážeme až po stažení, ať nejsou prázdné karty
     if (img && !(await preload(img.url))) img = (await preload(img.alt)) ? { ...img, url: img.alt } : null;
-    update((s) => { s.images[r.id] = img || { v: 2, url: null }; }, { silent: true });
+    update((s) => { s.images[r.id] = img || { v: 3, url: null }; }, { silent: true });
     if (!img) return;
     document.querySelectorAll(`[data-img="${r.id}"]`).forEach((el) => { el.style.backgroundImage = `url('${img.url}')`; el.classList.add('has-img'); });
   });
@@ -67,7 +67,7 @@ const thumb = (r, cls = '') => `<div class="thumb ${cls} ${imgOf(r)?.url ? 'has-
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), Math.max(2200, msg.length * 55));
 }
 
 // ---------- filtrování ----------
@@ -423,12 +423,14 @@ function viewModal() {
   const fav = st.favs.includes(r.id);
   const rating = st.ratings[r.id];
   return `<div class="overlay" data-action="close-bg"><div class="modal" role="dialog">
+    <div class="grabber" aria-hidden="true"></div>
     <button class="close" data-action="close">✕</button>
     ${thumb(r, 'hero')}
     ${imgOf(r)?.credit ? `<div class="credit">Foto: <a href="${esc(imgOf(r).link || '#')}" target="_blank" rel="noopener">${esc(imgOf(r).credit)}</a> · ilustrační <button class="link" data-action="reimg" data-id="${r.id}">jiná fotka</button></div>` : ''}
     <div class="modal-body">
       <div class="meta">${esc(r.cuisine)} · ${r.time} min · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
       <h2>${r.emoji} ${esc(r.name)}</h2>
+      ${r.changeNote ? `<div class="change-note">✏️ <b>Upraveno:</b> ${esc(r.changeNote)}</div>` : ''}
       <div class="macro-row">
         <div><b>${r.kcal}</b><span>kcal</span></div><div><b>${r.p} g</b><span>bílkoviny</span></div>
         <div><b>${r.c} g</b><span>sacharidy</span></div><div><b>${r.f} g</b><span>tuky</span></div>
@@ -665,12 +667,27 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// Co se v receptu změnilo: porovnáme suroviny (spolehlivé) a přidáme vysvětlení od Gemini.
+function describeChanges(oldR, newR) {
+  const key = (i) => norm(i.name);
+  const oldMap = new Map(oldR.ingredients.map((i) => [key(i), i]));
+  const newMap = new Map(newR.ingredients.map((i) => [key(i), i]));
+  const removed = oldR.ingredients.filter((i) => !newMap.has(key(i))).map((i) => i.name);
+  const added = newR.ingredients.filter((i) => !oldMap.has(key(i))).map((i) => i.name);
+  let diff;
+  if (removed.length === 1 && added.length === 1) diff = `${removed[0]} → ${added[0]}`;
+  else diff = [removed.length ? `Odebráno: ${removed.join(', ')}` : '', added.length ? `Přidáno: ${added.join(', ')}` : ''].filter(Boolean).join(' · ');
+  const ai = newR.changes && newR.changes.length < 300 ? newR.changes : '';
+  return ai ? (diff && !ai.includes(added[0] || '§') ? `${ai} (${diff})` : ai) : diff || 'Upraveno množství nebo postup';
+}
 // Upravený recept: u vlastních/AI receptů nahradí původní, u základních vznikne nová varianta.
 // V plánu se původní recept vymění za upravený.
 async function doAdapt(r, instruction) {
   view.adapt = { busy: true, err: '' }; render();
   try {
     const n = await adaptRecipe({ settings: S().settings, recipe: r, instruction });
+    n.changeNote = describeChanges(r, n);
+    delete n.changes;
     update((s) => {
       const i = s.aiRecipes.findIndex((x) => x.id === r.id);
       if (r.source !== 'seed' && i >= 0) s.aiRecipes[i] = n; else s.aiRecipes.unshift(n);
@@ -680,7 +697,7 @@ async function doAdapt(r, instruction) {
       if (s.favs.includes(r.id)) s.favs.push(n.id);
     });
     view.modal = n.id;
-    toast('Recept upraven ✏️');
+    toast(`✏️ ${n.changeNote}`);
   } catch (e) { view.adapt.err = e.message; }
   view.adapt.busy = false; render();
 }
@@ -715,6 +732,36 @@ document.addEventListener('submit', (e) => {
   });
   toast('Uloženo');
 });
+// Zavření detailu receptu tažením dolů (jako u listů v iOS). Funguje, když je detail odscrollovaný úplně nahoru.
+const swipe = { y0: 0, dy: 0, active: false, el: null };
+document.addEventListener('touchstart', (e) => {
+  const m = e.target.closest('.modal');
+  if (!m || m.scrollTop > 0 || e.touches.length !== 1) return;
+  Object.assign(swipe, { y0: e.touches[0].clientY, dy: 0, active: true, el: m });
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!swipe.active) return;
+  swipe.dy = e.touches[0].clientY - swipe.y0;
+  if (swipe.dy <= 0 || swipe.el.scrollTop > 0) { swipe.el.style.transform = ''; if (swipe.dy < -5) swipe.active = false; return; }
+  e.preventDefault(); // místo scrollování stránky táhneme detail
+  swipe.el.style.transition = 'none';
+  swipe.el.style.transform = `translateY(${swipe.dy}px)`;
+  swipe.el.parentElement.style.background = `rgba(20, 12, 6, ${Math.max(0, 0.55 - swipe.dy / 600)})`;
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  if (!swipe.active) return;
+  swipe.active = false;
+  const m = swipe.el;
+  m.style.transition = 'transform .2s ease';
+  if (swipe.dy > 110) {
+    m.style.transform = 'translateY(100%)';
+    setTimeout(() => { view.modal = null; render(); }, 180);
+  } else {
+    m.style.transform = '';
+    m.parentElement.style.background = '';
+  }
+});
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'custom-name') { e.preventDefault(); addCustom(); }
   if (e.key === 'Enter' && e.target.id === 'adapt-text') { e.preventDefault(); document.querySelector('[data-action=adapt]')?.click(); }
