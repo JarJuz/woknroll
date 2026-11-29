@@ -2,7 +2,8 @@
 const KEY = 'woknroll-v1';
 
 export const DEFAULT_SETTINGS = {
-  portions: 2,
+  portions: 2.2,      // součet porcí všech lidí (počítá se z people)
+  people: [{ name: 'Já', f: 1.2 }, { name: 'Přítelkyně', f: 1 }],
   geminiKey: '',
   geminiModel: 'auto',
   pexelsKey: '',
@@ -29,6 +30,8 @@ const empty = () => ({
   leftover: [false, false, false, false, false, false, false], // den = zbytky z předchozího dne
   cooked: {},         // id receptu -> kolikrát jsme ho opravdu uvařili (tlačítko Hotovo v režimu vaření)
   replaced: {},       // název suroviny -> kolikrát jsme ji v receptu nahrazovali (⇄)
+  history: [],        // [{d: datum, id}] – uvařená jídla (pro měsíční přehled)
+  spend: {},          // 'RRRR-MM' -> {spent, saved} – odškrtnuté (koupené) položky nákupu
 });
 export const SYNC_KEYS = Object.keys(empty());
 
@@ -36,6 +39,8 @@ function normalize(raw) {
   const s = { ...empty(), ...(raw || {}) };
   s.settings = { ...DEFAULT_SETTINGS, ...(raw?.settings || {}) };
   if (s.settings.geminiModel?.startsWith('gemini-2')) s.settings.geminiModel = 'auto';
+  if (!Array.isArray(raw?.settings?.people)) s.settings.people = DEFAULT_SETTINGS.people.map((p) => ({ ...p }));
+  s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + (+p.f || 1), 0) * 100) / 100 || 2;
   s.images = {}; s.imgSkip = {}; // fotky už nepoužíváme
   if (s.settings.equipment && !/rýžovar/i.test(s.settings.equipment)) {
     const rc = 'rýžovar (rýže vždy v rýžovaru, poměr 1 šálek rýže : 1,5 šálku vody)';

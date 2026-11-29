@@ -75,6 +75,19 @@ function normalizeRecipe(r, settings, id, source) {
     steps: (r.steps || []).map(String),
   };
 }
+// Gemini vymýšlí na celý počet porcí (2), na naše velikosti porcí přepočítává appka.
+const base = (s) => ({ ...s, portions: Math.max(1, Math.round(+s.portions || 2)) });
+// Co je v ČR v sezóně (levnější a chutnější). Měsíc 1–12.
+export function seasonal(month = new Date().getMonth() + 1) {
+  const S = {
+    zima: 'zelí (bílé i červené), kapusta, mrkev, petržel, celer, řepa, pórek, cibule, brambory, dýně (prosinec), jablka, hrušky, citrusy',
+    jaro: 'špenát, ředkvičky, jarní cibulka, saláty, kedlubny, chřest (květen), pažitka, medvědí česnek, rebarbora',
+    leto: 'cukety, rajčata, papriky, okurky, zelené fazolky, brokolice, květák, kukuřice, lilek, nové brambory, bylinky, jahody, meruňky',
+    podzim: 'dýně (hokkaido), zelí, kapusta, mrkev, řepa, brokolice, květák, pórek, papriky (září), batáty, jablka, švestky',
+  };
+  const key = [12, 1, 2].includes(month) ? 'zima' : month <= 5 ? 'jaro' : month <= 8 ? 'leto' : 'podzim';
+  return S[key];
+}
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // ---------- Gemini: generování nových receptů ----------
@@ -90,7 +103,8 @@ function tasteBlock(t = {}) {
   return lines.length ? `\nNAŠE CHUTĚ (učíme se z toho, co v appce děláme – ber to vážně):\n${lines.join('\n')}\n` : '';
 }
 
-export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], taste = {} }) {
+export async function generateRecipes({ settings: rawSettings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], taste = {} }) {
+  const settings = base(rawSettings);
   const rareNames = [...RARE].map((id) => CATALOG[id]?.name).filter(Boolean).join(', ');
   const prompt = `Jsi kuchař a výživový poradce. Vymysli ${count} NOVÝCH receptů na OBĚD pro ${settings.portions} osoby.
 
@@ -100,10 +114,12 @@ Pravidla:
 - Málo omáček – spíš glazury, dresinky, marinády.
 - Máme rádi: ${settings.likes}.
 - NIKDY nepoužívej: ${settings.avoid}.
+- Když je potřeba něco připravit předem (marináda přes noc, rýže den předem), napiš to v kroku výslovně slovy „den předem“ nebo „přes noc“.
 - SNADNÉ na doma: max. 40 minut, žádné speciální techniky, max. cca 12 ingrediencí.
 - VYBAVENÍ kuchyně: ${settings.equipment || 'trouba, sporák'}. Kde to dává smysl (maso, brambory, hranolky, zelenina, špízy, ryba, kuře), připravuj v HORKOVZDUŠNÉ FRITÉZE – méně tuku. V kroku vždy uveď teplotu a čas, např. „Vlož do horkovzdušné fritézy na 200 °C na 12–15 minut, v polovině otoč.“ Ostatní (těstoviny, omáčky, wok) na sporáku. Jasmínovou/basmati rýži vař vždy v RÝŽOVARU – v kroku jen napiš „Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).“, nepopisuj vaření rýže v hrnci.
 - Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (Kralupy nad Vltavou: ${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
 - Přednostně používej suroviny z katalogu níže.
+- SEZÓNA: teď je v sezóně ${seasonal()}. Zeleninu vybírej přednostně z nich (je levnější a chutnější).
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}
 ${dealItems.length ? `- ŠETŘÍME: postav recepty hlavně na surovinách, které jsou tento týden v akci (hlavní bílkovina má být z tohoto seznamu): ${dealItems.join('; ')}.` : ''}
 ${cuisine ? `- Kuchyně: ${cuisine}.` : '- Střídej kuchyně (asijské častěji), ale vždy v podobě, kterou zvládne a ocení běžná česká domácnost.'}
@@ -129,7 +145,8 @@ Vrať POUZE JSON pole objektů:
 }
 
 // ---------- Gemini: vlastní recept z vloženého textu ----------
-export async function parseRecipe({ settings, text }) {
+export async function parseRecipe({ settings: rawSettings, text }) {
+  const settings = base(rawSettings);
   const prompt = `Převeď tento recept do strukturované podoby. Text může být zkopírovaný z webu, z poznámek, nebo NADIKTOVANÝ hlasem –
 pak bývá bez interpunkce, s čísly slovy („dvě stě gramů“, „půl kila“, „lžička“) a s chybami rozpoznávání řeči. Domysli správný význam.
 - Zachovej jídlo i postup, jen ho přehledně rozděl do kroků. Nic si nevymýšlej navíc.
@@ -150,7 +167,8 @@ ${RECIPE_SCHEMA}`;
 }
 
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------
-export async function adaptRecipe({ settings, recipe, instruction }) {
+export async function adaptRecipe({ settings: rawSettings, recipe, instruction }) {
+  const settings = base(rawSettings);
   const src = {
     name: recipe.name, cuisine: recipe.cuisine, emoji: recipe.emoji, protein: recipe.protein, time: recipe.time,
     kcal: recipe.kcal, p: recipe.p, c: recipe.c, f: recipe.f, img: recipe.img,

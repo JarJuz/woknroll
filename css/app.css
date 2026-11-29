@@ -324,3 +324,15 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-heigh
 .thumb.mini .emoji { font-size: 2rem; }
 .thumb.hero { aspect-ratio: auto; height: 120px; }
 .thumb.hero .emoji { font-size: 3.6rem; }
+.people { display: grid; gap: 8px; }
+.person { display: grid; grid-template-columns: 1fr 130px auto; gap: 8px; align-items: center; }
+.person input, .person select { padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.btn.ghost.small { padding: 6px 12px; font-size: .85rem; justify-self: start; }
+.tag.prep { background: #fff3c4; color: #8a5a00; }
+@media (prefers-color-scheme: dark) { .tag.prep { background: #3a2f10; color: #ffd36b; } }
+.stats { background: var(--surface); border-radius: var(--radius); padding: 16px 18px; margin-top: 24px; box-shadow: var(--shadow); }
+.stats h3 { margin-bottom: 12px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.stat-grid div { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.stat-grid b { font-size: 1.3rem; }
+.stat-grid span { font-size: .78rem; color: var(--muted); }
