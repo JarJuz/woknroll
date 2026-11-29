@@ -279,7 +279,11 @@ export async function diaryAction(a, el) {
     case 'd-person': dv.person = el.dataset.id; render(); return true;
     case 'd-day': dv.date = shiftDay(dv.date, +el.dataset.v); render(); return true;
     case 'd-add': dv.add = { meal: el.dataset.meal, tab: 'search', q: '' }; render(); setTimeout(() => document.getElementById('d-q')?.focus(), 50); return true;
-    case 'd-close': case 'd-close-bg': closeAdd(); render(); return true;
+    case 'd-close-bg':
+      // klepnutí vedle okna (např. při oddalování prsty) nesmí smazat rozepsané
+      if (dv.edit || (dv.add && (dv.add.aiText || dv.add.q || dv.add.pick || dv.add.manual?.name || dv.add.tab === 'scan'))) return true;
+      closeAdd(); render(); return true;
+    case 'd-close': closeAdd(); render(); return true;
     case 'd-tab':
       stopScan(); Object.assign(dv.add, { tab: el.dataset.v, msg: '' }); render();
       if (el.dataset.v === 'scan') startScan();
@@ -350,7 +354,11 @@ export function diaryInput(e) {
     const out = document.querySelector('.d-result');
     if (out) out.innerHTML = `<b>${Math.round(f.per100.kcal * k)} kcal</b> · B ${Math.round(f.per100.p * k)} g · S ${Math.round(f.per100.c * k)} g · T ${Math.round(f.per100.f * k)} g`;
   }
+  if (!dv.add) return;
   if (e.target.id === 'd-q') dv.add.q = e.target.value;
+  if (e.target.id === 'd-ai-text') dv.add.aiText = e.target.value;
+  const m = e.target.id?.match(/^d-m-(name|kcal|p|c|f|unit)$/);
+  if (m) { dv.add.manual = dv.add.manual || {}; dv.add.manual[m[1] === 'unit' ? 'unitG' : m[1]] = e.target.value; }
 }
 export const diaryModalOpen = () => !!(dv.add || dv.edit);
 export const diaryKeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'd-q') { e.preventDefault(); document.querySelector('[data-action=d-search]')?.click(); return true; } return false; };

@@ -732,7 +732,9 @@ document.addEventListener('click', async (e) => {
       if (view.pickDay != null) { const d = view.pickDay; view.pickDay = null; view.tab = 'week'; update((s) => setDay(s, d, id)); toast(`Přidáno na ${DAYS[d]}`); }
       else { view.modal = id; render(); }
       break;
-    case 'close': case 'close-bg': view.modal = null; render(); break;
+    case 'close-bg': if (document.getElementById('adapt-text')?.value || view.adapt.busy) break; // nesmazat rozepsané
+    // fallthrough
+    case 'close': view.modal = null; render(); break;
     case 'fav': update((s) => { s.favs = s.favs.includes(id) ? s.favs.filter((x) => x !== id) : [...s.favs, id]; }); break;
     case 'hide': update((s) => { s.hidden.push(id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); toast('Recept skryt'); break;
     case 'delete': update((s) => { s.aiRecipes = s.aiRecipes.filter((r) => r.id !== id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); break;

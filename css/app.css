@@ -408,3 +408,6 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-heigh
 .scan-box video { width: 100%; height: 100%; object-fit: cover; }
 .scan-line { position: absolute; left: 10%; right: 10%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
 @media (max-width: 720px) { .tabs button span { font-size: .62rem; } .tabs button { padding: 6px 2px; } }
+
+/* iPhone přibližuje stránku při klepnutí do pole s písmem < 16 px – všechna pole proto 16 px */
+input, select, textarea { font-size: 16px !important; }
