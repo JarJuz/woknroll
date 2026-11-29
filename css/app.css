@@ -285,3 +285,32 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 100px; }
   .modal { overscroll-behavior: contain; }
 }
 .change-note { background: var(--accent-soft); color: var(--text); border-radius: 12px; padding: 10px 12px; margin: -4px 0 14px; font-size: .9rem; line-height: 1.4; }
+
+/* rádce */
+.tips-search { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 1rem; margin: 6px 0 10px; }
+.tips-jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+.tips-jump::-webkit-scrollbar { display: none; }
+.tips-jump .chip { flex-shrink: 0; text-decoration: none; color: var(--text); }
+.tip-cat { scroll-margin-top: 70px; }
+.tip-cat-title { font-size: 1.2rem; margin: 22px 0 10px; }
+.tip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.tip { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+.tip h3 { margin-bottom: 8px; }
+.ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ways li { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; font-size: .92rem; }
+.how { font-weight: 700; font-size: .85rem; white-space: nowrap; }
+.tip-text { margin: 10px 0 0; font-size: .88rem; color: var(--muted); line-height: 1.45; }
+
+/* plovoucí časovače */
+#timer-bar { position: fixed; right: 16px; bottom: 24px; z-index: 40; display: none; gap: 8px; flex-direction: column; width: min(320px, calc(100% - 32px)); }
+#timer-bar.show { display: flex; }
+#timer-bar .timer { box-shadow: 0 6px 24px rgba(0,0,0,.3); border: 1px solid var(--line); }
+@media (max-width: 720px) {
+  #timer-bar { bottom: calc(76px + env(safe-area-inset-bottom)); right: 12px; }
+  .tabs button { padding: 6px 4px; }
+  .tip-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  #timer-bar { top: calc(62px + env(safe-area-inset-top)); bottom: auto; left: 12px; right: 12px; width: auto; }
+  #toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}

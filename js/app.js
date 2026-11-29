@@ -2,6 +2,7 @@ import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, fetchImage } from './ai.js';
+import { TIPS, HOW } from './tips.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
@@ -30,7 +31,7 @@ const S = () => getState();
 const allRecipes = () => [...S().aiRecipes, ...seedRecipes];
 const getRecipe = (id) => allRecipes().find((r) => r.id === id);
 
-const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, own: { open: false, busy: false, err: '', text: '' }, adapt: { busy: false, err: '' }, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
+const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, tipsQ: '', own: { open: false, busy: false, err: '', text: '' }, adapt: { busy: false, err: '' }, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -419,6 +420,29 @@ function viewShop() {
     <div class="home-list">${home.map((i) => `<button class="chip small" data-action="home" data-key="${esc(i.key)}" title="Vrátit do nákupu">${esc(i.name)} ↩</button>`).join('')}</div></section>` : ''}`;
 }
 
+function tipCard(t) {
+  return `<div class="tip">
+    <h3>${esc(t.name)}</h3>
+    ${t.ways.length ? `<ul class="ways">${t.ways.map((w) => `<li>
+      <span class="how">${HOW[w.m] || w.m}</span>
+      <span class="wdetail">${w.temp ? `<b>${esc(w.temp)}</b> · ` : ''}${esc(w.time)}${w.note ? ` <span class="muted">(${esc(w.note)})</span>` : ''}</span>
+      ${w.min ? `<button class="icon small" title="Spustit časovač ${w.min} min" data-action="timer" data-min="${w.min}" data-label="${esc(t.name)}">⏱</button>` : ''}
+    </li>`).join('')}</ul>` : ''}
+    ${t.tip ? `<p class="tip-text">${esc(t.tip)}</p>` : ''}
+  </div>`;
+}
+function viewTips() {
+  const q = norm(view.tipsQ.trim());
+  const cats = TIPS.map((c) => ({ ...c, items: c.items.filter((t) => !q || norm(t.name + ' ' + t.tip + ' ' + c.cat).includes(q)) })).filter((c) => c.items.length);
+  return `
+  <h2>💡 Rádce v kuchyni</h2>
+  <p class="muted small">Orientační časy a teploty. Záleží na velikosti kusů a na konkrétní troubě či fritéze. ⏱ spustí časovač.</p>
+  <input id="tips-search" type="search" class="tips-search" placeholder="Hledat (brambory, steak, rýže…)" value="${esc(view.tipsQ)}">
+  <nav class="tips-jump">${cats.map((c) => `<a href="#tip-${norm(c.cat).replace(/\W+/g, '-')}" class="chip small">${c.emoji} ${esc(c.cat)}</a>`).join('')}</nav>
+  <div id="tips-list">${cats.map((c) => `<section class="tip-cat" id="tip-${norm(c.cat).replace(/\W+/g, '-')}"><h3 class="tip-cat-title">${c.emoji} ${esc(c.cat)}</h3>
+    <div class="tip-grid">${c.items.map(tipCard).join('')}</div></section>`).join('') || '<p class="empty">Nic nenalezeno.</p>'}</div>`;
+}
+
 function viewSettings() {
   const s = S().settings;
   return `
@@ -564,11 +588,16 @@ function beep() {
   } catch {}
   navigator.vibrate?.([300, 150, 300]);
 }
+function updateTimers() {
+  const el = document.getElementById('cook-timers');
+  if (el) el.innerHTML = timersHtml();
+  const bar = document.getElementById('timer-bar');
+  if (bar) { bar.innerHTML = view.cook ? '' : timersHtml(); bar.classList.toggle('show', !view.cook && timers.length > 0); }
+}
 setInterval(() => {
   if (!timers.length) return;
   timers.forEach((t) => { if (!t.done && Date.now() >= t.end) { t.done = true; beep(); toast(`⏱ ${t.label}: čas vypršel!`); } });
-  const el = document.getElementById('cook-timers');
-  if (el) el.innerHTML = timersHtml();
+  updateTimers();
 }, 1000);
 async function setWakeLock(on) {
   try {
@@ -581,13 +610,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------- render ----------
 function render() {
   const main = document.getElementById('main');
-  const views = { recipes: viewRecipes, week: viewWeek, shop: viewShop, settings: viewSettings };
+  const views = { recipes: viewRecipes, week: viewWeek, shop: viewShop, tips: viewTips, settings: viewSettings };
   main.innerHTML = views[view.tab]();
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === view.tab && b.closest('nav')));
   const planned = S().plan.filter(Boolean).length;
   document.querySelectorAll('.badge-week').forEach((b) => (b.textContent = planned ? planned : ''));
   document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : '';
   document.body.classList.toggle('noscroll', !!(view.modal || view.cook));
+  updateTimers();
 }
 function renderGrid() {
   const grid = document.getElementById('grid');
@@ -636,9 +666,9 @@ document.addEventListener('click', async (e) => {
     case 'timer': {
       try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch {}
       timers.push({ id: String(Date.now()), label: `${el.dataset.label} · ${el.dataset.min} min`, end: Date.now() + +el.dataset.min * 60000, done: false });
-      document.getElementById('cook-timers').innerHTML = timersHtml(); break;
+      updateTimers(); toast(`⏱ Časovač ${el.dataset.min} min spuštěn`); break;
     }
-    case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); document.getElementById('cook-timers').innerHTML = timersHtml(); break;
+    case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); updateTimers(); break;
     case 'add-custom': addCustom(); break;
     case 'own-toggle': view.own.open = !view.own.open; render(); break;
     case 'own-parse': {
@@ -758,6 +788,12 @@ document.addEventListener('change', (e) => {
 });
 document.addEventListener('input', (e) => {
   if (e.target.id === 'search') { view.q = e.target.value; renderGrid(); }
+  if (e.target.id === 'tips-search') {
+    view.tipsQ = e.target.value;
+    const tmp = document.createElement('div'); tmp.innerHTML = viewTips();
+    document.getElementById('tips-list').replaceWith(tmp.querySelector('#tips-list'));
+    document.querySelector('.tips-jump').replaceWith(tmp.querySelector('.tips-jump'));
+  }
 });
 document.addEventListener('submit', (e) => {
   if (e.target.id !== 'settings') return;
@@ -827,7 +863,7 @@ import('./sync.js').then((m) => { syncApi = m; m.initSync(renderSync); })
 // ---------- automatická aktualizace ----------
 // GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
 // novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
-const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {
