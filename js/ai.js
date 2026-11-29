@@ -19,7 +19,7 @@ const unitRules = (portions) => `- V postupu piš čísla číslicemi a s jednot
 - Pokud ingredience odpovídá položce z katalogu, vyplň catalogId (a použij jeho jednotku), jinak catalogId = null.`;
 
 // Zkoušíme modely postupně: přetížený (503), zrušený (404) nebo vyčerpaný (429) přeskočíme.
-async function callGemini(settings, prompt, temperature = 1.0) {
+async function callGemini(settings, prompt, temperature = 1.0, tools = null) {
   if (!settings.geminiKey) throw new Error('Chybí Gemini API klíč (Nastavení).');
   if (!navigator.onLine) throw new Error('Jsi offline – Gemini potřebuje internet.');
   const models = [...new Set([settings.geminiModel, ...FALLBACK_MODELS].filter((m) => m && m !== 'auto'))];
@@ -34,7 +34,9 @@ async function callGemini(settings, prompt, temperature = 1.0) {
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.geminiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature },
+          // s nástroji (čtení webu) Gemini neumí vynutit JSON, proto ho pak vytáhneme z textu
+          generationConfig: tools ? { temperature } : { responseMimeType: 'application/json', temperature },
+          ...(tools ? { tools } : {}),
         }),
       });
       if (res.ok) { data = await res.json(); break; }
@@ -48,7 +50,10 @@ async function callGemini(settings, prompt, temperature = 1.0) {
   }
   if (!data) throw new Error(`Gemini teď nejde použít: ${lastErr}`);
   const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
-  try { return JSON.parse(text); } catch { throw new Error('Gemini vrátil nečitelnou odpověď, zkus znovu.'); }
+  try { return JSON.parse(text); } catch {}
+  const m = text.match(/[\[{][\s\S]*[\]}]/); // JSON uprostřed textu / v ```json bloku
+  try { if (m) return JSON.parse(m[0]); } catch {}
+  throw new Error('Gemini vrátil nečitelnou odpověď, zkus znovu.');
 }
 
 function normalizeRecipe(r, settings, id, source) {
@@ -166,6 +171,27 @@ ${RECIPE_SCHEMA}`;
   return normalizeRecipe(Array.isArray(r) ? r[0] : r, settings, newId('own'), 'own');
 }
 
+// ---------- Gemini: recept z webové stránky (recepty.cz, toprecepty.cz, vareni.cz…) ----------
+export async function importRecipeUrl({ settings: rawSettings, url }) {
+  const settings = base(rawSettings);
+  const prompt = `Přečti recept na stránce ${url} a převeď ho VĚRNĚ do strukturované podoby – je to recept od skutečného autora, nic nevymýšlej ani neupravuj na FIT.
+- Přepočítej množství na ${settings.portions} porce (podle počtu porcí v originále). Chybějící údaje (čas, makra na porci, kuchyni, emoji, protein) rozumně odhadni.
+- Pokud stránku nejde načíst nebo na ní není recept, vrať jen {"error":"krátký důvod"}.
+${unitRules(settings.portions)}
+
+${catalogBlock()}
+
+Vrať POUZE jeden JSON objekt (bez dalšího textu):
+${RECIPE_SCHEMA}`;
+  const r0 = await callGemini(settings, prompt, 0.1, [{ url_context: {} }]);
+  const r = Array.isArray(r0) ? r0[0] : r0;
+  if (!r || r.error || !(r.ingredients || []).length) throw new Error(`Recept se nepodařilo načíst${r?.error ? `: ${String(r.error).replace(/[.\s]+$/, '')}` : ''}. Některé weby automatické čtení blokují – zkopíruj text receptu a vlož ho do pole níže.`);
+  const out = normalizeRecipe(r, settings, newId('web'), 'web');
+  out.sourceUrl = url;
+  out.sourceSite = new URL(url).hostname.replace(/^www\./, '');
+  return out;
+}
+
 // ---------- Gemini: úprava receptu (náhrada suroviny apod.) ----------
 export async function adaptRecipe({ settings: rawSettings, recipe, instruction }) {
   const settings = base(rawSettings);
@@ -192,7 +218,8 @@ např. "Brokolice → zelené fazolky (250 g)" nebo "Med vynechán, sladkost dod
 ${RECIPE_SCHEMA.replace('"steps"', '"changes":"",\n"steps"')}`;
   let r = await callGemini(settings, prompt, 0.4);
   r = Array.isArray(r) ? r[0] : r;
-  const out = normalizeRecipe(r, settings, newId('ai'), recipe.source === 'own' ? 'own' : 'ai');
+  const out = normalizeRecipe(r, settings, newId('ai'), ['own', 'web'].includes(recipe.source) ? recipe.source : 'ai');
+  if (recipe.sourceUrl) { out.sourceUrl = recipe.sourceUrl; out.sourceSite = recipe.sourceSite; }
   out.changes = String(r.changes || '').trim();
   return out;
 }

@@ -1,7 +1,7 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE, RARE_WORDS } from './catalog.js';
 import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
-import { generateRecipes, parseRecipe, adaptRecipe } from './ai.js';
+import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl } from './ai.js';
 import { TIPS, HOW } from './tips.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
@@ -31,7 +31,7 @@ const S = () => getState();
 const allRecipes = () => [...S().aiRecipes, ...seedRecipes];
 const getRecipe = (id) => allRecipes().find((r) => r.id === id);
 
-const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, tipsQ: '', own: { open: false, busy: false, err: '', text: '' }, adapt: { busy: false, err: '' }, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
+const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, tipsQ: '', own: { open: false, busy: false, err: '', text: '', url: '', q: '', webBusy: false, webErr: '' }, adapt: { busy: false, err: '' }, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,6 +77,7 @@ function filtered() {
     if (view.aiOnly && r.source !== 'ai') return false;
     if (view.fryerOnly && !usesFryer(r)) return false;
     if (view.quickOnly && r.time > QUICK_MIN) return false;
+    if (view.webOnly && r.source !== 'web') return false;
     if (view.protein && r.protein !== view.protein) return false;
     if (view.cuisine && mainCuisine(r.cuisine) !== view.cuisine) return false;
     if (terms.length) {
@@ -249,7 +250,7 @@ function recipeCard(r) {
   return `<article class="card" data-action="open" data-id="${r.id}">
     ${thumb(r)}
     <button class="fav ${fav ? 'on' : ''}" data-action="fav" data-id="${r.id}" title="Oblíbené">${fav ? '♥' : '♡'}</button>
-    ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : r.source === 'own' ? '<span class="ai-badge">📝 Vlastní</span>' : ''}
+    ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : r.source === 'own' ? '<span class="ai-badge">📝 Vlastní</span>' : r.source === 'web' ? `<span class="ai-badge">🌐 ${esc(r.sourceSite || 'web')}</span>` : ''}
     <div class="card-body">
       <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀' : ''}${S().ratings[r.id] === 1 ? ' · 👍' : S().ratings[r.id] === -1 ? ' · 👎' : ''}</div>
       <h3>${esc(r.name)}</h3>
@@ -278,8 +279,23 @@ function viewRecipes() {
     </div>` : ''}
   </section>
   <section class="gen own ${view.own.open ? 'open' : ''}">
-    <button class="gen-toggle" data-action="own-toggle"><span>📝 Přidat vlastní recept</span><span class="muted">vlož text, Gemini ho zpracuje</span></button>
+    <button class="gen-toggle" data-action="own-toggle"><span>📝 Přidat recept</span><span class="muted">z webu, vlastní nebo nadiktovaný</span></button>
     ${view.own.open ? `<div class="own-form">
+      <div class="web-import">
+        <b>🌐 Ověřený recept z webu</b>
+        <div class="inline">
+          <input id="web-q" placeholder="Co hledáš? (např. kuře na paprice)" value="${esc(view.own.q)}">
+          <button class="btn" data-action="web-search">🔍 Hledat</button>
+        </div>
+        <div class="inline">
+          <input id="web-url" type="url" inputmode="url" placeholder="Vlož odkaz na recept" value="${esc(view.own.url)}">
+          <button class="icon" data-action="web-paste" title="Vložit ze schránky">📋</button>
+          <button class="btn primary" data-action="web-import" ${view.own.webBusy ? 'disabled' : ''}>${view.own.webBusy ? '<span class="spin"></span>' : 'Načíst'}</button>
+        </div>
+        <p class="muted small">Funguje s recepty.cz, toprecepty.cz, vareni.cz a dalšími. Hledá se na Googlu: otevři recept, zkopíruj odkaz a vlož ho sem. Gemini recept věrně převede a uloží i s odkazem na originál.</p>
+        ${view.own.webErr ? `<p class="err">${esc(view.own.webErr)}</p>` : ''}
+      </div>
+      <div class="or"><span>nebo vlastní recept</span></div>
       <textarea id="own-text" rows="7" placeholder="Vlož nebo nadiktuj recept – suroviny a postup, klidně vlastními slovy. Např.: „Kuře na paprice, na dvě porce půl kila kuřecích prsou, jedna cibule…“">${esc(view.own.text)}</textarea>
       <div class="own-buttons">
         <button class="btn ${dictation.on ? 'rec' : ''}" data-action="dictate" ${view.own.busy ? 'disabled' : ''}>${dictation.on ? '⏹ Zastavit diktování' : '🎤 Diktovat'}</button>
@@ -295,6 +311,7 @@ function viewRecipes() {
     <div class="filter-row">
       <button class="chip ${view.favOnly ? 'on' : ''}" data-action="toggle" data-k="favOnly" title="Jen oblíbené">♥</button>
       <button class="chip ${view.aiOnly ? 'on' : ''}" data-action="toggle" data-k="aiOnly" title="Jen vymyšlené AI">✨ AI</button>
+      <button class="chip ${view.webOnly ? 'on' : ''}" data-action="toggle" data-k="webOnly" title="Recepty z webu">🌐 Web</button>
       <button class="chip ${view.quickOnly ? 'on' : ''}" data-action="toggle" data-k="quickOnly" title="Do ${QUICK_MIN} minut">⚡ Rychlé</button>
       <button class="chip ${view.fryerOnly ? 'on' : ''}" data-action="toggle" data-k="fryerOnly" title="Jen recepty s horkovzdušnou fritézou">🌀 Fritéza</button>
       <select id="f-protein" class="fsel ${view.protein ? 'on' : ''}"><option value="">Maso: vše</option>${PROTEINS.filter((p) => allRecipes().some((r) => r.protein === p)).map((p) => `<option ${view.protein === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
@@ -540,8 +557,9 @@ function viewModal() {
     <button class="close" data-action="close">✕</button>
     ${thumb(r, 'hero')}
     <div class="modal-body">
-      <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀 horkovzdušná fritéza' : ''} · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : 'základní recept'}</div>
+      <div class="meta">${esc(r.cuisine)} · ${r.time} min${usesFryer(r) ? ' · 🌀 horkovzdušná fritéza' : ''} · ${r.source === 'ai' ? '✨ vymyšleno AI' : r.source === 'own' ? '📝 vlastní recept' : r.source === 'web' ? `🌐 recept z <a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">${esc(r.sourceSite)}</a>` : 'základní recept'}</div>
       <h2>${r.emoji} ${esc(r.name)}</h2>
+      ${r.sourceUrl ? `<a class="btn ghost small source-link" href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">🌐 Otevřít originál na ${esc(r.sourceSite)} (s fotkou)</a>` : ''}
       ${r.changeNote ? `<div class="change-note">✏️ <b>Upraveno:</b> ${esc(r.changeNote)}</div>` : ''}
       <div class="macro-row">
         <div><b>${r.kcal}</b><span>kcal</span></div><div><b>${r.p} g</b><span>bílkoviny</span></div>
@@ -724,6 +742,31 @@ document.addEventListener('click', async (e) => {
     case 'person-add': update((s) => { s.settings.people = [...(s.settings.people || []), { name: '', f: 1 }]; s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + p.f, 0) * 100) / 100; }); break;
     case 'person-del': update((s) => { s.settings.people.splice(+el.dataset.i, 1); s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + p.f, 0) * 100) / 100; }); break;
     case 'own-toggle': view.own.open = !view.own.open; if (!view.own.open) stopDictation(); render(); break;
+    case 'web-search': {
+      const q = (document.getElementById('web-q').value || '').trim();
+      view.own.q = q;
+      const sites = ['recepty.cz', 'toprecepty.cz', 'vareni.cz', 'kuchynelidlu.cz', 'labuznik.cz'].map((x) => `site:${x}`).join(' OR ');
+      window.open(`https://www.google.com/search?q=${encodeURIComponent(`${q || 'fit oběd'} recept (${sites})`)}`, '_blank', 'noopener');
+      break;
+    }
+    case 'web-paste':
+      try { const t = (await navigator.clipboard.readText()).trim(); document.getElementById('web-url').value = t; view.own.url = t; }
+      catch { toast('Schránku nejde přečíst – vlož odkaz podržením prstu v poli'); }
+      break;
+    case 'web-import': {
+      const o = view.own;
+      o.url = document.getElementById('web-url').value.trim();
+      o.q = document.getElementById('web-q').value;
+      let u; try { u = new URL(o.url); } catch { o.webErr = 'Vlož celý odkaz na recept (začíná https://).'; render(); break; }
+      o.webBusy = true; o.webErr = ''; render();
+      try {
+        const rec = await importRecipeUrl({ settings: S().settings, url: u.href });
+        update((s) => { s.aiRecipes = [rec, ...s.aiRecipes]; });
+        o.url = ''; view.modal = rec.id; toast(`🌐 Uloženo z ${rec.sourceSite}`);
+      } catch (err) { o.webErr = err.message; }
+      o.webBusy = false; render();
+      break;
+    }
     case 'dictate': dictation.on ? stopDictation() : startDictation(); break;
     case 'own-parse': {
       const o = view.own;
@@ -916,6 +959,8 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.matches?.('textarea.autosize')) autosize(e.target);
   if (e.target.id === 'own-text') view.own.text = e.target.value;
+  if (e.target.id === 'web-url') view.own.url = e.target.value;
+  if (e.target.id === 'web-q') view.own.q = e.target.value;
   if (e.target.id === 'search') { view.q = e.target.value; renderGrid(); }
   if (e.target.id === 'tips-search') {
     view.tipsQ = e.target.value;
@@ -967,6 +1012,8 @@ document.addEventListener('touchend', () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'custom-name') { e.preventDefault(); addCustom(); }
+  if (e.key === 'Enter' && e.target.id === 'web-q') { e.preventDefault(); document.querySelector('[data-action=web-search]')?.click(); }
+  if (e.key === 'Enter' && e.target.id === 'web-url') { e.preventDefault(); document.querySelector('[data-action=web-import]')?.click(); }
   if (e.key === 'Enter' && e.target.id === 'adapt-text') { e.preventDefault(); document.querySelector('[data-action=adapt]')?.click(); }
   if (e.key === 'Escape' && view.cook) { view.cook = null; setWakeLock(false); render(); }
   else if (e.key === 'Escape' && view.modal) { view.modal = null; render(); }
