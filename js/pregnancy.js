@@ -107,7 +107,7 @@ export const NUTRIENTS = [
   { k: 'zelezo', label: 'Železo', unit: 'mg', preg: 27, f: 15, m: 10, src: 'hovězí, luštěniny, špenát – s vitaminem C (paprika, citrusy) se vstřebá líp' },
   { k: 'vapnik', label: 'Vápník', unit: 'mg', preg: 1000, f: 1000, m: 1000, src: 'mléko, jogurt, tvrdý sýr, minerálka, mák, mandle' },
   { k: 'omega3', label: 'Omega-3 (DHA)', unit: 'mg', preg: 200, f: 250, m: 250, src: 'losos, makrela, sardinky (1–2× týdně), vlašské ořechy' },
-  { k: 'vitd', label: 'Vitamin D', unit: 'µg', preg: 15, f: 15, m: 15, src: 'ryby, vejce, slunce; v zimě často doplněk' },
+  { k: 'vitd', label: 'Vitamin D', unit: 'µg', preg: 20, f: 20, m: 20, src: 'ryby, vejce, slunce; v zimě často doplněk (bezpečný limit 100 µg = 4000 IU denně)' }, // 20 µg = 800 IU (DACH, bez slunce)
   { k: 'vlaknina', label: 'Vláknina', unit: 'g', preg: 30, f: 30, m: 30, src: 'zelenina, ovoce, luštěniny, ovesné vločky, celozrnné' },
 ];
 export const nutrientTarget = (n, p) => (pregWeekNow(p) != null ? n.preg : n[p.sex === 'f' ? 'f' : 'm']);
