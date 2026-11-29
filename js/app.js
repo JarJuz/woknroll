@@ -30,7 +30,7 @@ const S = () => getState();
 const allRecipes = () => [...S().aiRecipes, ...seedRecipes];
 const getRecipe = (id) => allRecipes().find((r) => r.id === id);
 
-const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
+const view = { tab: 'recipes', q: '', cuisine: '', protein: '', favOnly: false, aiOnly: false, modal: null, pickDay: null, double: false, cook: null, gen: { open: false, busy: false, err: '', ing: '', cuisine: '', count: 4 } };
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,25 +90,45 @@ function filtered() {
 }
 
 // ---------- plán ----------
+const DAY_MS = 864e5;
+const daysAgo = (iso) => (iso ? (Date.now() - new Date(iso).getTime()) / DAY_MS : Infinity);
+// Losování: bez skrytých a „nechutnalo“, přednostně jídla, která nebyla v plánu poslední 3 týdny.
 function pickRandom(exclude, prevProtein, usedCuisines) {
   const st = S();
-  const pool = allRecipes().filter((r) => !st.hidden.includes(r.id) && !exclude.includes(r.id));
-  if (!pool.length) return null;
-  const scored = pool.map((r) => ({ r, s: Math.random() + (r.protein !== prevProtein ? 1 : 0) + (usedCuisines.includes(r.cuisine) ? 0 : 0.6) + (st.favs.includes(r.id) ? 0.4 : 0) }));
+  const pool = allRecipes().filter((r) => !st.hidden.includes(r.id) && !exclude.includes(r.id) && st.ratings[r.id] !== -1);
+  const fresh = pool.filter((r) => daysAgo(st.lastPlanned[r.id]) > 21);
+  const use = fresh.length ? fresh : pool;
+  if (!use.length) return null;
+  const scored = use.map((r) => ({ r, s: Math.random() + (r.protein !== prevProtein ? 1 : 0) + (usedCuisines.includes(r.cuisine) ? 0 : 0.6) + (st.favs.includes(r.id) ? 0.4 : 0) + (st.ratings[r.id] === 1 ? 0.8 : 0) }));
   scored.sort((a, b) => b.s - a.s);
   return scored[0].r.id;
 }
+// Jediné místo, které mění plán: hlídá zbytky (vaření na 2 dny) a historii „naposledy v plánu“.
+function setDay(s, d, id, { double = false } = {}) {
+  const old = s.plan[d];
+  if (old && old !== id) {
+    if (s.leftover[d + 1] && s.plan[d + 1] === old) { s.plan[d + 1] = null; s.leftover[d + 1] = false; }
+    // jen přeházené při losování (ne opravdu uvařené) do historie nepočítáme
+    if (daysAgo(s.lastPlanned[old]) < 2 && !s.plan.some((x, i) => i !== d && x === old)) delete s.lastPlanned[old];
+  }
+  s.plan[d] = id || null;
+  s.leftover[d] = false;
+  if (id) s.lastPlanned[id] = todayISO();
+  if (id && double && d < 6) { setDay(s, d + 1, null); s.plan[d + 1] = id; s.leftover[d + 1] = true; }
+}
 function fillWeek(onlyEmpty = true) {
   update((s) => {
+    if (!onlyEmpty) for (let i = 0; i < 7; i++) setDay(s, i, null);
     for (let i = 0; i < 7; i++) {
-      if (onlyEmpty && s.plan[i]) continue;
+      if (s.plan[i]) continue;
       const prev = s.plan[i - 1] ? getRecipe(s.plan[i - 1]) : null;
       const used = s.plan.filter(Boolean).map((id) => getRecipe(id)?.cuisine);
-      s.plan[i] = pickRandom(s.plan.filter(Boolean), prev?.protein, used);
+      setDay(s, i, pickRandom(s.plan.filter(Boolean), prev?.protein, used));
     }
     s.checked = {};
   });
 }
+const isDoubleCook = (st, i) => !!(st.plan[i] && st.leftover[i + 1] && st.plan[i + 1] === st.plan[i]);
 
 // ---------- nákupní seznam ----------
 // všechny akce pro surovinu v našich obchodech, nejlevnější první (u každého obchodu jen jeho nejlevnější)
@@ -135,6 +155,21 @@ function fmtValid(d) {
   const f = (iso) => { const [, m, day] = iso.split('-'); return `${+day}. ${+m}.`; };
   if (d.validFrom && d.validFrom > todayISO()) return `od ${f(d.validFrom)}${d.validTo ? ` do ${f(d.validTo)}` : ''}`;
   return d.validTo ? `do ${f(d.validTo)}` : '';
+}
+// Suroviny, které jsou teď v akci v našich obchodech aspoň o 15 % levněji než obvykle (pro „Recepty z akcí“).
+function dealItems() {
+  const shops = S().settings.shops;
+  const best = {};
+  deals.forEach((d) => {
+    const c = CATALOG[d.catalogId];
+    if (!c || c.cat === 'spiz' || !shops.includes(d.shop)) return;
+    if (d.validFrom && d.validFrom > todayISO()) return;
+    if (d.price > c.price * 0.85) return;
+    if (!best[d.catalogId] || d.price < best[d.catalogId].price) best[d.catalogId] = d;
+  });
+  return Object.values(best)
+    .sort((a, b) => (CATALOG[a.catalogId].cat === 'maso' ? 0 : 1) - (CATALOG[b.catalogId].cat === 'maso' ? 0 : 1))
+    .map((d) => `${CATALOG[d.catalogId].name} (${d.shop} ${num(d.price)} Kč/${unitLabel(CATALOG[d.catalogId].unit)})`);
 }
 function shoppingList() {
   const st = S();
@@ -164,17 +199,19 @@ function shoppingList() {
   items.forEach((i) => { if (i.offers[0] && i.category !== 'spiz') counts[i.offers[0].shop] = (counts[i.offers[0].shop] || 0) + 1; });
   const mainShop = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || st.settings.shops[0] || 'Kdekoli';
   return items.map((it) => {
+    const home = !!st.atHome[it.key];
     const override = st.shopOverride[it.key];
     const deal = override ? it.offers.find((o) => o.shop === override) || null : it.offers[0] || null;
     const shop = override || deal?.shop || mainShop;
     const price = deal ? deal.cost : it.regularCost;
     const saving = deal && it.regularCost ? Math.max(0, it.regularCost - price) : 0;
-    return { ...it, deal, shop, price, saving };
+    return { ...it, deal, shop, price, saving, home };
   });
 }
+const customAsItems = () => (S().customItems || []).map((c) => ({ key: 'c:' + c.id, customId: c.id, name: c.name, shop: c.shop || 'Kdekoli', category: 'vlastni', custom: true, price: null, saving: 0, offers: [] }));
 function listAsText(items) {
-  const byShop = groupBy(items.filter((i) => !S().checked[i.key]), (i) => (i.category === 'spiz' ? 'SPÍŽ (zkontroluj doma)' : i.shop));
-  return Object.entries(byShop).map(([shop, its]) => `${shop.toUpperCase()}\n` + its.map((i) =>
+  const byShop = groupBy(items.filter((i) => !S().checked[i.key] && !i.home), (i) => (i.category === 'spiz' ? 'SPÍŽ (zkontroluj doma)' : i.shop));
+  return Object.entries(byShop).map(([shop, its]) => `${shop.toUpperCase()}\n` + its.map((i) => i.custom ? `☐ ${i.name}` :
     `☐ ${i.name} – ${fmtAmount(i.buy, i.unit, i.label)}${i.deal ? ` · AKCE ${num(i.deal.price)} Kč/${unitLabel(i.unit)} (${i.deal.title}${i.deal.note ? ', ' + i.deal.note : ''}) ${fmtValid(i.deal)}` : ''}`).join('\n')).join('\n\n');
 }
 function groupBy(arr, fn) { return arr.reduce((o, x) => ((o[fn(x)] ||= []).push(x), o), {}); }
@@ -187,7 +224,7 @@ function recipeCard(r) {
     <button class="fav ${fav ? 'on' : ''}" data-action="fav" data-id="${r.id}" title="Oblíbené">${fav ? '♥' : '♡'}</button>
     ${r.source === 'ai' ? '<span class="ai-badge">✨ AI</span>' : ''}
     <div class="card-body">
-      <div class="meta">${esc(r.cuisine)} · ${r.time} min</div>
+      <div class="meta">${esc(r.cuisine)} · ${r.time} min${S().ratings[r.id] === 1 ? ' · 👍' : S().ratings[r.id] === -1 ? ' · 👎' : ''}</div>
       <h3>${esc(r.name)}</h3>
       <div class="macros"><b>${r.kcal}</b> kcal · <b>${r.p} g</b> bílkovin</div>
     </div>
@@ -206,7 +243,10 @@ function viewRecipes() {
       <label>Mám doma / chci použít<input id="gen-ing" placeholder="např. kuřecí prsa, brokolice" value="${esc(g.ing)}"></label>
       <label>Kuchyně<select id="gen-cuisine"><option value="">Překvap mě</option>${CUISINES.map((c) => `<option ${g.cuisine === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <label>Kolik receptů<select id="gen-count">${[2, 4, 6].map((n) => `<option value="${n}" ${g.count == n ? 'selected' : ''}>${n} ${n < 5 ? 'recepty' : 'receptů'}</option>`).join('')}</select></label>
-      <button class="btn primary" data-action="generate" ${g.busy ? 'disabled' : ''}>${g.busy ? '<span class="spin"></span> Vařím nápady…' : 'Vymyslet'}</button>
+      <div class="gen-buttons">
+        <button class="btn primary" data-action="generate" ${g.busy ? 'disabled' : ''}>${g.busy ? '<span class="spin"></span> Vařím nápady…' : 'Vymyslet'}</button>
+        <button class="btn" data-action="generate" data-deals="1" ${g.busy || !dealItems().length ? 'disabled' : ''} title="Recepty ze surovin, které jsou tento týden v akci">🏷️ Z akcí (${dealItems().length})</button>
+      </div>
       ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
     </div>` : ''}
   </section>
@@ -225,6 +265,7 @@ function viewRecipes() {
 function viewWeek() {
   const st = S();
   const planned = st.plan.map((id) => id && getRecipe(id)).filter(Boolean);
+  const cookDays = st.plan.filter((id, i) => id && !st.leftover[i]).length;
   const avg = (k) => (planned.length ? Math.round(planned.reduce((a, r) => a + r[k], 0) / planned.length) : 0);
   return `
   <div class="toolbar">
@@ -235,17 +276,20 @@ function viewWeek() {
       <button class="btn ghost" data-action="clear">Vyčistit</button>
     </div>
   </div>
-  ${planned.length ? `<p class="muted">Průměrně na oběd: <b>${avg('kcal')} kcal</b> · <b>${avg('p')} g</b> bílkovin · ${avg('c')} g sacharidů · ${avg('f')} g tuků</p>` : ''}
+  ${planned.length ? `<p class="muted">Průměrně na oběd: <b>${avg('kcal')} kcal</b> · <b>${avg('p')} g</b> bílkovin · ${avg('c')} g sacharidů · ${avg('f')} g tuků${cookDays < planned.length ? ` · vaříte ${cookDays}×, ${planned.length - cookDays}× zbytky` : ''}</p>` : ''}
   <div class="week">
   ${DAYS.map((d, i) => {
     const r = st.plan[i] && getRecipe(st.plan[i]);
-    return `<div class="day">
+    const left = r && st.leftover[i];
+    const dbl = r && isDoubleCook(st, i);
+    return `<div class="day ${left ? 'leftover' : ''}">
       <div class="day-name">${d}</div>
       ${r ? `<div class="day-recipe" data-action="open" data-id="${r.id}">
           ${thumb(r, 'mini')}
-          <div><h3>${esc(r.name)}</h3><div class="meta">${esc(r.cuisine)} · ${r.time} min · ${r.kcal} kcal · ${r.p} g B</div></div>
+          <div>${left ? `<div class="tag">🍱 Zbytky z ${DAYS[i - 1].toLowerCase()}</div>` : dbl ? '<div class="tag">📦 Uvařit dvojitou dávku</div>' : ''}<h3>${esc(r.name)}</h3><div class="meta">${esc(r.cuisine)} · ${left ? 'jen ohřát' : r.time + ' min'} · ${r.kcal} kcal · ${r.p} g B</div></div>
         </div>
         <div class="day-actions">
+          ${left ? '' : `<button class="icon" title="Vařit" data-action="cook" data-id="${r.id}" data-day="${i}">👨‍🍳</button>`}
           <button class="icon" title="Jiný recept" data-action="reroll" data-day="${i}">🎲</button>
           <button class="icon" title="Vybrat ručně" data-action="pick" data-day="${i}">✎</button>
           <button class="icon" title="Odebrat" data-action="unplan" data-day="${i}">✕</button>
@@ -260,28 +304,44 @@ function viewWeek() {
 
 function viewShop() {
   const st = S();
-  const items = shoppingList();
-  if (!items.length) return `<div class="empty big">Nejdřív si naplánuj týden 📅<br><button class="btn primary" data-action="tab" data-tab="week">Plán týdne</button></div>`;
-  const buyItems = items.filter((i) => i.category !== 'spiz');
-  const pantry = items.filter((i) => i.category === 'spiz');
+  const recipeItems = shoppingList();
+  const custom = customAsItems();
   const shopOrder = [...st.settings.shops, 'Kdekoli'];
+  const addForm = `<div class="add-custom">
+      <input id="custom-name" placeholder="Přidat vlastní položku (mléko, pečivo…)" autocomplete="off">
+      <select id="custom-shop">${shopOrder.map((s) => `<option>${s}</option>`).join('')}</select>
+      <button class="btn primary" data-action="add-custom">Přidat</button>
+    </div>`;
+  if (!recipeItems.length && !custom.length) return `<h2>Nákupní seznam</h2>${addForm}<div class="empty big">Nejdřív si naplánuj týden 📅<br><button class="btn primary" data-action="tab" data-tab="week">Plán týdne</button></div>`;
+  const home = recipeItems.filter((i) => i.home);
+  const items = recipeItems.filter((i) => !i.home);
+  const buyItems = [...items.filter((i) => i.category !== 'spiz'), ...custom];
+  const pantry = items.filter((i) => i.category === 'spiz');
   const byShop = groupBy(buyItems, (i) => i.shop);
-  const total = buyItems.reduce((a, i) => a + (i.price || 0), 0);
-  const saving = buyItems.reduce((a, i) => a + i.saving, 0);
-  const onDeal = buyItems.filter((i) => i.deal).length;
+  const priced = buyItems.filter((i) => !i.custom);
+  const total = priced.reduce((a, i) => a + (i.price || 0), 0);
+  const saving = priced.reduce((a, i) => a + i.saving, 0);
+  const onDeal = priced.filter((i) => i.deal).length;
   const left = buyItems.filter((i) => !st.checked[i.key]).length;
   const u = (i) => unitLabel(i.unit);
+  const CATS = { vlastni: 'Vlastní položky', ...CATEGORIES };
   const row = (i) => {
+    if (i.custom) return `<li class="custom ${st.checked[i.key] ? 'done' : ''}">
+      <label class="check"><input type="checkbox" data-action="check" data-key="${esc(i.key)}" ${st.checked[i.key] ? 'checked' : ''}><span class="iname">${esc(i.name)}</span></label>
+      <button class="icon small" title="Smazat" data-action="del-custom" data-id="${esc(i.customId)}">✕</button></li>`;
     const others = i.offers.filter((o) => o !== i.deal).slice(0, 3);
     return `<li class="${st.checked[i.key] ? 'done' : ''}">
       <label class="check"><input type="checkbox" data-action="check" data-key="${esc(i.key)}" ${st.checked[i.key] ? 'checked' : ''}>
         <span class="iname">${esc(i.name)}${i.deal ? ` <span class="deal">AKCE</span>` : ''}</span></label>
       <span class="amt">${fmtAmount(i.buy, i.unit, i.label)}</span>
       <span class="price">${i.price != null ? (i.deal ? '<b>' + kc(i.price) + '</b>' : '~' + kc(i.price)) : '–'}</span>
-      ${i.category !== 'spiz' ? `<select class="shop-sel" data-action="shop" data-key="${esc(i.key)}">${shopOrder.map((s) => {
-        const o = i.offers.find((x) => x.shop === s);
-        return `<option value="${s}" ${s === i.shop ? 'selected' : ''}>${s}${o ? ` · ${kc(o.cost)}` : ''}</option>`;
-      }).join('')}</select>` : ''}
+      <span class="row-tools">
+        ${i.category !== 'spiz' ? `<select class="shop-sel" data-action="shop" data-key="${esc(i.key)}">${shopOrder.map((s) => {
+          const o = i.offers.find((x) => x.shop === s);
+          return `<option value="${s}" ${s === i.shop ? 'selected' : ''}>${s}${o ? ` · ${kc(o.cost)}` : ''}</option>`;
+        }).join('')}</select>` : ''}
+        <button class="icon small" title="Mám doma – nekupovat (zapamatuje se)" data-action="home" data-key="${esc(i.key)}">🏠</button>
+      </span>
       ${i.deal ? `<div class="deal-info">🏷️ <a href="${esc(i.deal.url || '#')}" target="_blank" rel="noopener">${esc(i.deal.title)}</a> · ${i.deal.packs && i.deal.packs > 1 ? `<b>${i.deal.packs}×</b> ` : ''}${esc(i.deal.pack)} za ${num(i.deal.packPrice)} Kč (= ${num(i.deal.price)} Kč/${u(i)})${fmtValid(i.deal) ? ' · ' + fmtValid(i.deal) : ''}${i.deal.note ? ` · <b>${esc(i.deal.note)}</b>` : ''}${i.regular ? ` · běžně ~${num(i.regular)} Kč/${u(i)}` : ''}</div>` : ''}
       ${others.length ? `<div class="deal-info alt">Jinde v akci: ${others.map((o) => `${o.shop} ${kc(o.cost)}`).join(' · ')}</div>` : ''}
       ${!i.deal && i.category !== 'spiz' && i.catalogId ? `<div class="deal-info alt">Tento týden bez akce, cena je odhad.</div>` : ''}
@@ -291,8 +351,8 @@ function viewShop() {
     const byCat = groupBy(its, (i) => i.category);
     const sum = its.reduce((a, i) => a + (i.price || 0), 0);
     const nDeals = its.filter((i) => i.deal).length;
-    return `<section class="shop-block ${cls}"><h3>${esc(title)} <span class="muted">${pol(its.length)}${nDeals ? ` · ${nDeals} v akci` : ''}${cls ? '' : ` · <b>${kc(sum)}</b>`}</span></h3>
-      ${Object.keys(CATEGORIES).filter((c) => byCat[c]).map((c) => `<h4>${CATEGORIES[c]}</h4><ul>${byCat[c].sort((a, b) => a.name.localeCompare(b.name, 'cs')).map(row).join('')}</ul>`).join('')}
+    return `<section class="shop-block ${cls}"><h3>${esc(title)} <span class="muted">${pol(its.length)}${nDeals ? ` · ${nDeals} v akci` : ''}${cls || !sum ? '' : ` · <b>${kc(sum)}</b>`}</span></h3>
+      ${Object.keys(CATS).filter((c) => byCat[c]).map((c) => `<h4>${CATS[c]}</h4><ul>${byCat[c].sort((a, b) => a.name.localeCompare(b.name, 'cs')).map(row).join('')}</ul>`).join('')}
     </section>`;
   };
   const shopsUsed = shopOrder.filter((s) => byShop[s]);
@@ -301,7 +361,7 @@ function viewShop() {
   <div class="toolbar">
     <h2>Nákupní seznam</h2>
     <div class="row">
-      <button class="btn primary" data-action="copy">📋 Kopírovat do mobilu</button>
+      <button class="btn primary" data-action="copy">📋 Kopírovat</button>
       <button class="btn ghost" data-action="reset-shops">Nejlevnější obchody</button>
       <button class="btn ghost" data-action="uncheck">Odškrtnout vše</button>
     </div>
@@ -310,11 +370,14 @@ function viewShop() {
     ${shopsUsed.map((s) => `<div><span>${s}</span><b>${kc(byShop[s].reduce((a, i) => a + (i.price || 0), 0))}</b><small>${pol(byShop[s].length)}</small></div>`).join('')}
     <div class="total"><span>Celkem</span><b>${kc(total)}</b><small>${onDeal} v akci${saving >= 1 ? ` · ušetříš ~${kc(saving)}` : ''}</small></div>
   </div>
+  ${addForm}
   <p class="muted small">Pro ${st.settings.portions} osoby · zbývá koupit <b>${left}</b> z ${buyItems.length} položek.
     ${upd ? `Akce z Kupi.cz, aktualizováno ${upd}. Ceny „~“ jsou odhad běžné ceny.` : 'Akce zatím nejsou stažené, ceny jsou jen odhad.'}
-    Každá položka je v obchodě, kde je nejlevnější. Co není v akci, je přiřazené k obchodu, kam jdeš stejně. Obchod můžeš u položky změnit.</p>
+    🏠 = mám doma (příště se nebude nabízet).</p>
   ${shopsUsed.map((s) => section(s, byShop[s])).join('')}
-  ${pantry.length ? section('Spíž: zkontroluj, jestli máš doma', pantry, 'pantry') : ''}`;
+  ${pantry.length ? section('Spíž: zkontroluj, jestli máš doma', pantry, 'pantry') : ''}
+  ${home.length ? `<section class="shop-block pantry"><h3>🏠 Máte doma <span class="muted">${pol(home.length)} · nekupuje se</span></h3>
+    <div class="home-list">${home.map((i) => `<button class="chip small" data-action="home" data-key="${esc(i.key)}" title="Vrátit do nákupu">${esc(i.name)} ↩</button>`).join('')}</div></section>` : ''}`;
 }
 
 function viewSettings() {
@@ -348,6 +411,7 @@ function viewModal() {
   const st = S();
   const factor = st.settings.portions / (r.servings || 2);
   const fav = st.favs.includes(r.id);
+  const rating = st.ratings[r.id];
   return `<div class="overlay" data-action="close-bg"><div class="modal" role="dialog">
     <button class="close" data-action="close">✕</button>
     ${thumb(r, 'hero')}
@@ -360,13 +424,21 @@ function viewModal() {
         <div><b>${r.c} g</b><span>sacharidy</span></div><div><b>${r.f} g</b><span>tuky</span></div>
       </div>
       <p class="muted small">Makra na 1 porci, orientačně.</p>
+      <button class="btn primary big wide" data-action="cook" data-id="${r.id}">👨‍🍳 Začít vařit</button>
       <div class="cols">
         <div><h3>Suroviny <span class="muted">(${st.settings.portions} porce)</span></h3>
           <ul class="ing">${r.ingredients.map((i) => `<li><span>${esc(i.name)}</span><span>${fmtAmount(i.amount * factor, i.unit, i.label)}</span></li>`).join('')}</ul></div>
         <div><h3>Postup</h3><ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></div>
       </div>
       <h3>Přidat do plánu</h3>
-      <div class="days-pick">${DAYS_SHORT.map((d, i) => `<button class="chip ${st.plan[i] === r.id ? 'on' : ''}" data-action="plan" data-id="${r.id}" data-day="${i}">${d}</button>`).join('')}</div>
+      <label class="toggle"><input type="checkbox" id="double-toggle" ${view.double ? 'checked' : ''}> 📦 Uvařit na 2 dny (druhý den zbytky)</label>
+      <div class="days-pick">${DAYS_SHORT.map((d, i) => `<button class="chip ${st.plan[i] === r.id ? 'on' : ''}" data-action="plan" data-id="${r.id}" data-day="${i}">${d}${st.plan[i] === r.id && st.leftover[i] ? ' 🍱' : ''}</button>`).join('')}</div>
+      <h3>Jak vám chutnalo?</h3>
+      <div class="row">
+        <button class="chip ${rating === 1 ? 'on' : ''}" data-action="rate" data-id="${r.id}" data-v="1">👍 Chutnalo</button>
+        <button class="chip ${rating === -1 ? 'on' : ''}" data-action="rate" data-id="${r.id}" data-v="-1">👎 Nechutnalo</button>
+      </div>
+      <p class="muted small">Co chutnalo, se bude losovat častěji. Co nechutnalo, už se nevylosuje. Gemini se podle toho učí.</p>
       <div class="row modal-actions">
         <button class="btn" data-action="fav" data-id="${r.id}">${fav ? '♥ V oblíbených' : '♡ Do oblíbených'}</button>
         <button class="btn ghost" data-action="hide" data-id="${r.id}">🚫 Tohle nechci</button>
@@ -374,6 +446,80 @@ function viewModal() {
       </div>
     </div></div></div>`;
 }
+
+// ---------- režim vaření ----------
+const timers = []; // {id, label, end, done}
+let wakeLock = null;
+let audioCtx = null;
+function minutesIn(step) {
+  const out = [];
+  const re = /(\d+)(?:\s*[–-]\s*(\d+))?\s*(minut|min|hodin|hod)/gi;
+  let m;
+  while ((m = re.exec(step))) {
+    const n = +(m[2] || m[1]) * (/^ho/i.test(m[3]) ? 60 : 1);
+    if (n > 0 && n <= 240 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+function viewCook() {
+  const c = view.cook;
+  const r = c && getRecipe(c.id);
+  if (!r) return '';
+  const factor = (S().settings.portions / (r.servings || 2)) * c.factor;
+  const step = r.steps[c.step];
+  const mins = minutesIn(step);
+  return `<div class="cook">
+    <div class="cook-top">
+      <button class="icon" data-action="cook-close" title="Zavřít">✕</button>
+      <div class="cook-title">${r.emoji} ${esc(r.name)}${c.factor > 1 ? ' <span class="tag">📦 dvojitá dávka</span>' : ''}</div>
+      <button class="icon" data-action="cook-ing" title="Suroviny">📝</button>
+    </div>
+    ${c.showIng ? `<ul class="ing cook-ing">${r.ingredients.map((i) => `<li><span>${esc(i.name)}</span><span>${fmtAmount(i.amount * factor, i.unit, i.label)}</span></li>`).join('')}</ul>` : ''}
+    <div class="cook-progress">${r.steps.map((_, i) => `<span class="${i < c.step ? 'past' : i === c.step ? 'now' : ''}"></span>`).join('')}</div>
+    <div class="cook-step">
+      <div class="muted">Krok ${c.step + 1} z ${r.steps.length}</div>
+      <p>${esc(step)}</p>
+      ${mins.map((m) => `<button class="btn big" data-action="timer" data-min="${m}" data-label="Krok ${c.step + 1}">⏱ Spustit ${m} min</button>`).join('')}
+    </div>
+    <div id="cook-timers">${timersHtml()}</div>
+    <div class="cook-nav">
+      <button class="btn big" data-action="cook-step" data-v="-1" ${c.step === 0 ? 'disabled' : ''}>◀ Zpět</button>
+      ${c.step < r.steps.length - 1 ? `<button class="btn primary big" data-action="cook-step" data-v="1">Další ▶</button>`
+        : `<button class="btn primary big" data-action="cook-done">✓ Hotovo, dobrou chuť!</button>`}
+    </div>
+  </div>`;
+}
+function timersHtml() {
+  return timers.map((t) => {
+    const left = Math.max(0, Math.round((t.end - Date.now()) / 1000));
+    return `<div class="timer ${t.done ? 'done' : ''}"><span>${esc(t.label)}</span><b>${t.done ? 'Hotovo!' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</b><button class="icon small" data-action="timer-del" data-id="${t.id}">✕</button></div>`;
+  }).join('');
+}
+function beep() {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.4, 0.8].forEach((t) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.3, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.3);
+      o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.3);
+    });
+  } catch {}
+  navigator.vibrate?.([300, 150, 300]);
+}
+setInterval(() => {
+  if (!timers.length) return;
+  timers.forEach((t) => { if (!t.done && Date.now() >= t.end) { t.done = true; beep(); toast(`⏱ ${t.label}: čas vypršel!`); } });
+  const el = document.getElementById('cook-timers');
+  if (el) el.innerHTML = timersHtml();
+}, 1000);
+async function setWakeLock(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view.cook) setWakeLock(true); });
 
 // ---------- render ----------
 function render() {
@@ -383,8 +529,8 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === view.tab && b.closest('nav')));
   const planned = S().plan.filter(Boolean).length;
   document.querySelectorAll('.badge-week').forEach((b) => (b.textContent = planned ? planned : ''));
-  document.getElementById('modal-root').innerHTML = view.modal ? viewModal() : '';
-  document.body.classList.toggle('noscroll', !!view.modal);
+  document.getElementById('modal-root').innerHTML = view.cook ? viewCook() : view.modal ? viewModal() : '';
+  document.body.classList.toggle('noscroll', !!(view.modal || view.cook));
 }
 function renderGrid() {
   const grid = document.getElementById('grid');
@@ -405,29 +551,53 @@ document.addEventListener('click', async (e) => {
     case 'signout': if (confirm('Odhlásit? Data zůstanou v tomto zařízení i v cloudu.')) syncApi?.signOut(); break;
     case 'tab': view.tab = el.dataset.tab; view.modal = null; if (view.tab !== 'recipes') view.pickDay = null; render(); scrollTo(0, 0); break;
     case 'open':
-      if (view.pickDay != null) { const d = view.pickDay; view.pickDay = null; view.tab = 'week'; update((s) => { s.plan[d] = id; }); toast(`Přidáno na ${DAYS[d]}`); }
+      if (view.pickDay != null) { const d = view.pickDay; view.pickDay = null; view.tab = 'week'; update((s) => setDay(s, d, id)); toast(`Přidáno na ${DAYS[d]}`); }
       else { view.modal = id; render(); }
       break;
     case 'close': case 'close-bg': view.modal = null; render(); break;
     case 'fav': update((s) => { s.favs = s.favs.includes(id) ? s.favs.filter((x) => x !== id) : [...s.favs, id]; }); break;
-    case 'hide': update((s) => { s.hidden.push(id); s.plan = s.plan.map((x) => (x === id ? null : x)); }); view.modal = null; render(); toast('Recept skryt'); break;
-    case 'delete': update((s) => { s.aiRecipes = s.aiRecipes.filter((r) => r.id !== id); s.plan = s.plan.map((x) => (x === id ? null : x)); }); view.modal = null; render(); break;
+    case 'hide': update((s) => { s.hidden.push(id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); toast('Recept skryt'); break;
+    case 'delete': update((s) => { s.aiRecipes = s.aiRecipes.filter((r) => r.id !== id); s.plan.forEach((x, i) => { if (x === id) setDay(s, i, null); }); }); view.modal = null; render(); break;
     case 'reimg': update((s) => { s.imgSkip = s.imgSkip || {}; s.imgSkip[id] = (s.imgSkip[id] || 0) + 1; delete s.images[id]; }); break;
     case 'unhide': update((s) => { s.hidden = []; }); break;
-    case 'plan': update((s) => { s.plan[day] = s.plan[day] === id ? null : id; }); toast(`${DAYS[day]}: ${getRecipe(id).name}`); break;
+    case 'plan': {
+      const removing = S().plan[day] === id;
+      update((s) => setDay(s, day, removing ? null : id, { double: view.double }));
+      toast(removing ? `${DAYS[day]}: odebráno` : `${DAYS[day]}${view.double && day < 6 ? ` + ${DAYS[day + 1].toLowerCase()} (zbytky)` : ''}: ${getRecipe(id).name}`);
+      break;
+    }
+    case 'rate': update((s) => { const v = +el.dataset.v; if (s.ratings[id] === v) delete s.ratings[id]; else s.ratings[id] = v; }); break;
+    case 'cook': {
+      const d = el.dataset.day != null ? +el.dataset.day : S().plan.findIndex((x, i) => x === id && !S().leftover[i]);
+      view.cook = { id, step: 0, factor: d >= 0 && isDoubleCook(S(), d) ? 2 : 1, showIng: true };
+      view.modal = null; setWakeLock(true); render(); break;
+    }
+    case 'cook-close': view.cook = null; setWakeLock(false); render(); break;
+    case 'cook-ing': view.cook.showIng = !view.cook.showIng; render(); break;
+    case 'cook-step': view.cook.step += +el.dataset.v; view.cook.showIng = false; render(); break;
+    case 'cook-done': { const cid = view.cook.id; view.cook = null; setWakeLock(false); view.modal = cid; render(); toast('Dobrou chuť! Ohodnoťte, jak chutnalo 👇'); break; }
+    case 'timer': {
+      try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch {}
+      timers.push({ id: String(Date.now()), label: `${el.dataset.label} · ${el.dataset.min} min`, end: Date.now() + +el.dataset.min * 60000, done: false });
+      document.getElementById('cook-timers').innerHTML = timersHtml(); break;
+    }
+    case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); document.getElementById('cook-timers').innerHTML = timersHtml(); break;
+    case 'add-custom': addCustom(); break;
+    case 'del-custom': update((s) => { s.customItems = s.customItems.filter((c) => c.id !== id); delete s.checked['c:' + id]; }); break;
+    case 'home': update((s) => { const k = el.dataset.key; if (s.atHome[k]) delete s.atHome[k]; else s.atHome[k] = true; }); break;
     case 'toggle': view[el.dataset.k] = !view[el.dataset.k]; render(); break;
     case 'set': view[el.dataset.k] = view[el.dataset.k] === el.dataset.v ? '' : el.dataset.v; render(); break;
     case 'pick': view.pickDay = day; view.tab = 'recipes'; render(); scrollTo(0, 0); break;
     case 'cancel-pick': view.pickDay = null; view.tab = 'week'; render(); break;
     case 'reroll': update((s) => {
       const prev = s.plan[day - 1] && getRecipe(s.plan[day - 1]);
-      s.plan[day] = pickRandom(s.plan.filter(Boolean), prev?.protein, s.plan.filter(Boolean).map((x) => getRecipe(x)?.cuisine));
+      setDay(s, day, pickRandom(s.plan.filter(Boolean), prev?.protein, s.plan.filter(Boolean).map((x) => getRecipe(x)?.cuisine)));
     }); break;
-    case 'unplan': update((s) => { s.plan[day] = null; }); break;
+    case 'unplan': update((s) => setDay(s, day, null)); break;
     case 'fill': fillWeek(true); break;
     case 'fill-all': fillWeek(false); break;
-    case 'clear': update((s) => { s.plan = Array(7).fill(null); s.checked = {}; }); break;
-    case 'uncheck': update((s) => { s.checked = {}; }); break;
+    case 'clear': update((s) => { for (let i = 0; i < 7; i++) setDay(s, i, null); s.checked = {}; }); break;
+    case 'uncheck': update((s) => { s.customItems = s.customItems.filter((c) => !s.checked['c:' + c.id]); s.checked = {}; }); break;
     case 'reset-shops': update((s) => { s.shopOverride = {}; }); toast('Vše přiřazeno k nejlevnějším obchodům'); break;
     case 'copy':
       try { await navigator.clipboard.writeText(listAsText(shoppingList())); toast('Zkopírováno. Vlož si to do Poznámek nebo pošli zprávou.'); }
@@ -436,13 +606,16 @@ document.addEventListener('click', async (e) => {
     case 'gen-toggle': view.gen.open = !view.gen.open; render(); break;
     case 'generate': {
       const g = view.gen;
+      const fromDeals = !!el.dataset.deals;
       g.ing = document.getElementById('gen-ing').value; g.cuisine = document.getElementById('gen-cuisine').value; g.count = +document.getElementById('gen-count').value;
       g.busy = true; g.err = ''; render();
       try {
-        const recipes = await generateRecipes({ settings: S().settings, count: g.count, ingredients: g.ing, cuisine: g.cuisine, existingNames: allRecipes().map((r) => r.name) });
+        const st = S();
+        const names = (v) => allRecipes().filter((r) => st.ratings[r.id] === v).map((r) => r.name);
+        const recipes = await generateRecipes({ settings: st.settings, count: g.count, ingredients: g.ing, cuisine: g.cuisine, existingNames: allRecipes().map((r) => r.name), dealItems: fromDeals ? dealItems() : [], liked: names(1), disliked: names(-1) });
         update((s) => { s.aiRecipes = [...recipes, ...s.aiRecipes]; });
         view.aiOnly = false; view.q = ''; view.cuisine = ''; view.protein = '';
-        toast(`Nové recepty: ${recipes.length} ✨`);
+        toast(`Nové recepty: ${recipes.length} ${fromDeals ? '🏷️' : '✨'}`);
       } catch (err) { g.err = err.message; }
       g.busy = false; render();
       break;
@@ -450,8 +623,17 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+function addCustom() {
+  const inp = document.getElementById('custom-name');
+  const name = inp?.value.trim();
+  if (!name) return inp?.focus();
+  const shop = document.getElementById('custom-shop').value;
+  update((s) => { s.customItems.push({ id: Date.now().toString(36), name, shop }); });
+  setTimeout(() => document.getElementById('custom-name')?.focus(), 0);
+}
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'double-toggle') { view.double = el.checked; return; }
   if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
   if (el.id === 'f-cuisine') { view.cuisine = el.value; render(); return; }
   if (el.dataset.action === 'check') update((s) => { s.checked[el.dataset.key] = el.checked; });
@@ -472,7 +654,11 @@ document.addEventListener('submit', (e) => {
   });
   toast('Uloženo');
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && view.modal) { view.modal = null; render(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'custom-name') { e.preventDefault(); addCustom(); }
+  if (e.key === 'Escape' && view.cook) { view.cook = null; setWakeLock(false); render(); }
+  else if (e.key === 'Escape' && view.modal) { view.modal = null; render(); }
+});
 
 // ---------- synchronizace (Firebase) ----------
 let syncApi = null;
@@ -489,5 +675,25 @@ function renderSync(st) {
 renderSync(null);
 import('./sync.js').then((m) => { syncApi = m; m.initSync(renderSync); })
   .catch((e) => { console.warn('Synchronizace nedostupná', e); document.getElementById('sync').innerHTML = '<span class="sync-err" title="Bez připojení – data se ukládají jen v tomto zařízení">offline</span>'; });
+
+// ---------- automatická aktualizace ----------
+// GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
+// novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
+const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+async function checkUpdate() {
+  if (view.cook) return; // při vaření nerušit
+  try {
+    const r = await fetch('index.html', { method: 'HEAD', cache: 'no-store' });
+    const ver = r.headers.get('last-modified') || r.headers.get('etag');
+    if (!ver) return;
+    let prev = null;
+    try { prev = localStorage.getItem('woknroll-ver'); localStorage.setItem('woknroll-ver', ver); } catch { return; }
+    if (!prev || prev === ver) return;
+    await Promise.all(APP_FILES.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
+    location.reload();
+  } catch {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 render();

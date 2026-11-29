@@ -2,7 +2,7 @@ import { CATALOG, CATEGORIES, PROTEINS } from './catalog.js';
 
 // ---------- Gemini: generování nových receptů ----------
 export const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
-export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [] }) {
+export async function generateRecipes({ settings, count = 4, ingredients = '', cuisine = '', existingNames = [], dealItems = [], liked = [], disliked = [] }) {
   if (!settings.geminiKey) throw new Error('Chybí Gemini API klíč (Nastavení).');
 
   const catalogList = Object.values(CATALOG).map((c) => `${c.id} = ${c.name} [${c.unit}]`).join('\n');
@@ -18,6 +18,9 @@ Pravidla:
 - Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (Kralupy nad Vltavou: ${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
 - Přednostně používej suroviny z katalogu níže.
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}
+${dealItems.length ? `- ŠETŘÍME: postav recepty hlavně na surovinách, které jsou tento týden v akci (hlavní bílkovina má být z tohoto seznamu): ${dealItems.join('; ')}.` : ''}
+${liked.length ? `- Tato jídla nám chutnala, inspiruj se jejich stylem: ${liked.slice(0, 15).join('; ')}.` : ''}
+${disliked.length ? `- Tato jídla nám nechutnala, vyhni se podobným: ${disliked.slice(0, 15).join('; ')}.` : ''}
 ${cuisine ? `- Kuchyně: ${cuisine}.` : '- Střídej kuchyně z celého světa (asijské častěji).'}
 - Nesmí se opakovat tato jídla: ${existingNames.slice(-80).join('; ') || '(zatím žádná)'}.
 - Vše česky. Množství ingrediencí pro ${settings.portions} porce v gramech (g), mililitrech (ml) nebo kusech (ks). Koření v kusech = lžičky.

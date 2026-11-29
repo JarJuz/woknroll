@@ -21,6 +21,11 @@ const empty = () => ({
   plan: [null, null, null, null, null, null, null], // Po..Ne -> id receptu
   checked: {},        // klíč položky nákupu -> true
   shopOverride: {},   // klíč položky -> obchod
+  customItems: [],    // vlastní položky nákupu {id, name, shop}
+  atHome: {},         // klíč suroviny -> true (máme doma, nekupovat)
+  ratings: {},        // id receptu -> 1 (chutnalo) | -1 (nechutnalo)
+  lastPlanned: {},    // id receptu -> datum, kdy byl naposledy v plánu
+  leftover: [false, false, false, false, false, false, false], // den = zbytky z předchozího dne
 });
 export const SYNC_KEYS = Object.keys(empty());
 
