@@ -123,6 +123,7 @@ export const TIPS = [
     { name: 'Odpočinek masa', ways: [], tip: 'Po upečení nech maso 5–10 min odpočinout (volně přikryté alobalem), šťáva se vrátí do masa a nevyteče na prkénko.' },
     { name: 'Bezpečné teploty uvnitř', ways: [], tip: 'Drůbež 74 °C, mleté maso 71 °C, vepřové 63 °C, ryby 63 °C. Teploměr na maso (stovka v obchodě) je nejlepší pomocník.' },
     { name: 'Solení', ways: [], tip: 'Vodu na těstoviny a brambory vždy osol. Steak osol těsně před pečením nebo aspoň 40 min předem. Zeleninu jako cuketu až na konci.' },
+    { name: '🤰 Vaření v těhotenství', ways: [], tip: 'Maso, drůbež, mleté maso, ryby, krevety a vejce vždy úplně propečené: drůbež a steak 70–74 °C, mleté 71 °C, ryby 63 °C, vejce se ztuhlým žloutkem. Ne syrové a za studena uzené ryby, tuňák, játra, paštiky, plísňové a nepasterizované sýry, syrová vejce (domácí majonéza), šunka a salámy bez tepelné úpravy. Zeleninu a ovoce důkladně omyj. Tvrdé sýry a pasterizované mléčné výrobky jsou v pořádku. Orientační přehled, rozhoduje doporučení lékaře.' },
     { name: 'Krájení masa', ways: [], tip: 'Vždy napříč vlákny, maso je pak křehčí. Polozmražené maso se krájí na tenké nudličky nejlépe.' },
   ] },
 ];

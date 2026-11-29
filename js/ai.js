@@ -1,4 +1,11 @@
 import { CATALOG, CATEGORIES, PROTEINS, RARE } from './catalog.js';
+import { anyPregnant, PREGNANCY_PROMPT, lunchKcal } from './nutrition.js';
+
+const healthBlock = (s) => {
+  const ppl = s.people || [];
+  const avg = ppl.length ? Math.round(ppl.reduce((a, p) => a + lunchKcal(p), 0) / ppl.length / 10) * 10 : 600;
+  return `- Jedna porce má mít cca ${avg - 50}–${avg + 50} kcal (porce si ještě dopočítáme podle člověka).${anyPregnant(ppl) ? `\n${PREGNANCY_PROMPT}` : ''}`;
+};
 
 // ---------- Gemini: společné části ----------
 export const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'];
@@ -119,10 +126,11 @@ Pravidla:
 - Málo omáček – spíš glazury, dresinky, marinády.
 - Máme rádi: ${settings.likes}.
 - NIKDY nepoužívej: ${settings.avoid}.
+${healthBlock(settings)}
 - Když je potřeba něco připravit předem (marináda přes noc, rýže den předem), napiš to v kroku výslovně slovy „den předem“ nebo „přes noc“.
 - SNADNÉ na doma: max. 40 minut, žádné speciální techniky, max. cca 12 ingrediencí.
 - VYBAVENÍ kuchyně: ${settings.equipment || 'trouba, sporák'}. Kde to dává smysl (maso, brambory, hranolky, zelenina, špízy, ryba, kuře), připravuj v HORKOVZDUŠNÉ FRITÉZE – méně tuku. V kroku vždy uveď teplotu a čas, např. „Vlož do horkovzdušné fritézy na 200 °C na 12–15 minut, v polovině otoč.“ Ostatní (těstoviny, omáčky, wok) na sporáku. Jasmínovou/basmati rýži vař vždy v RÝŽOVARU – v kroku jen napiš „Uvař rýži v rýžovaru (1 šálek rýže : 1,5 šálku vody).“, nepopisuj vaření rýže v hrnci.
-- Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (Kralupy nad Vltavou: ${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
+- Jen OBVYKLÉ suroviny, které jsou běžně k dostání v supermarketech v malém českém městě (${settings.city ? `${settings.city}: ` : ''}${settings.shops.join(', ')}). Žádné exotické suroviny ze specializovaných asijských obchodů – asijské chutě stav ze sójovky, zázvoru, česneku, limetky, chilli, sezamu, rýžového octa, rybí omáčky.
 - Přednostně používej suroviny z katalogu níže.
 - SEZÓNA: teď je v sezóně ${seasonal()}. Zeleninu vybírej přednostně z nich (je levnější a chutnější).
 ${ingredients ? `- Recepty musí využít tyto suroviny: ${ingredients}.` : ''}
@@ -204,6 +212,7 @@ export async function adaptRecipe({ settings: rawSettings, recipe, instruction }
   const prompt = `Uprav tento recept podle přání: „${instruction}“.
 - Změň jen to, co je potřeba (suroviny, množství, kroky postupu, případně název). Zbytek nech stejný.
 - Dodrž FIT styl a nikdy nepoužívej: ${settings.avoid}.
+${anyPregnant(settings.people) ? PREGNANCY_PROMPT : ''}
 - Vybavení kuchyně: ${settings.equipment || 'trouba, sporák'} (horkovzdušnou fritézu používej přednostně, kde to dává smysl).
 - Náhrada musí být běžně dostupná v českém supermarketu. Přepočítej makra na porci.
 ${unitRules(settings.portions)}

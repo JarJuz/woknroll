@@ -3,6 +3,7 @@ import { SEED } from './seed.js';
 import { getState, update, subscribe } from './store.js';
 import { generateRecipes, parseRecipe, adaptRecipe, importRecipeUrl } from './ai.js';
 import { TIPS, HOW } from './tips.js';
+import { ACTIVITY, GOALS, LUNCH_SHARE, dailyKcal, lunchKcal, personFactor, recipeFactor, pregWeekNow, trimester, anyPregnant, pregnancyWarnings } from './nutrition.js';
 
 const DAYS = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
 const DAYS_SHORT = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
@@ -173,7 +174,7 @@ function offersFor(item, unit, buy) {
   });
   return Object.values(best).sort((a, b) => a.cost - b.cost);
 }
-const portionsText = () => { const ppl = S().settings.people || []; return ppl.length ? `pro ${ppl.length} ${ppl.length === 1 ? 'osobu' : ppl.length < 5 ? 'osoby' : 'osob'}${ppl.some((p) => p.f !== 1) ? ` (${ppl.map((p) => `${esc(p.name)} ${num(p.f)}×`).join(', ')})` : ''}` : `${num(S().settings.portions)} porce`; };
+const portionsText = () => { const ppl = S().settings.people || []; return `pro ${ppl.length} ${ppl.length === 1 ? 'osobu' : ppl.length < 5 ? 'osoby' : 'osob'} (${ppl.map((p) => `${esc(p.name)} ~${lunchKcal(p)} kcal`).join(', ')})`; };
 const pol = (n) => `${n} ${n === 1 ? 'položka' : n < 5 ? 'položky' : 'položek'}`;
 const unitLabel = (unit) => (unit === 'g' ? 'kg' : unit === 'ml' ? 'l' : 'ks');
 const costOf = (unit, buy, unitPrice) => (unitPrice == null ? null : unit === 'ks' ? buy * unitPrice : (buy / 1000) * unitPrice);
@@ -203,7 +204,7 @@ function shoppingList() {
   st.plan.forEach((id, day) => {
     const r = id && getRecipe(id);
     if (!r) return;
-    const factor = st.settings.portions / (r.servings || 2);
+    const factor = recipeFactor(st.settings.people, r);
     r.ingredients.forEach((ing) => {
       const key = ing.catalogId || `${norm(ing.name)}|${ing.unit}`;
       const it = map.get(key) || { key, name: ing.name, unit: ing.unit, label: ing.label, category: ing.category, catalogId: ing.catalogId, amount: 0, days: new Set() };
@@ -513,15 +514,29 @@ function viewSettings() {
   <form class="settings" id="settings">
     <fieldset>
       <legend>🍽️ Kdo jí a jak velké porce</legend>
-      <p class="muted">1× = běžná porce. Nákup a suroviny se přepočítají podle součtu (teď ${num(s.portions)} porce).</p>
-      <div class="people">${(s.people || []).map((p, i) => `<div class="person">
-        <input name="pname-${i}" value="${esc(p.name)}" placeholder="Jméno">
-        <select name="pf-${i}">${[0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2].map((f) => `<option value="${f}" ${f === +p.f ? 'selected' : ''}>${num(f)}× porce</option>`).join('')}</select>
-        ${(s.people || []).length > 1 ? `<button type="button" class="icon small" data-action="person-del" data-i="${i}" title="Odebrat">✕</button>` : ''}
-      </div>`).join('')}</div>
+      <p class="muted">Z údajů se spočítá denní příjem a cíl na oběd (${Math.round(LUNCH_SHARE * 100)} % dne). Každý recept se pak přepočítá tak, aby porce odpovídala – u lehčího jídla víc, u vydatného méně. Orientační výpočet, nenahrazuje lékaře.</p>
+      <div class="people">${(s.people || []).map((p, i) => {
+        const w = pregWeekNow(p);
+        return `<div class="person-card">
+        <div class="pc-row"><input name="pname-${i}" value="${esc(p.name)}" placeholder="Jméno" class="pc-name">
+          ${(s.people || []).length > 1 ? `<button type="button" class="icon small" data-action="person-del" data-i="${i}" title="Odebrat">✕</button>` : ''}</div>
+        <div class="pc-grid">
+          <label>Pohlaví<select name="psex-${i}"><option value="m" ${p.sex !== 'f' ? 'selected' : ''}>muž</option><option value="f" ${p.sex === 'f' ? 'selected' : ''}>žena</option></select></label>
+          <label>Věk<input type="number" name="page-${i}" value="${esc(p.age)}" min="10" max="100" inputmode="numeric"></label>
+          <label>Výška cm<input type="number" name="ph-${i}" value="${esc(p.height)}" min="100" max="230" inputmode="numeric"></label>
+          <label>Váha kg<input type="number" name="pw-${i}" value="${esc(p.weight)}" min="30" max="250" step="0.5" inputmode="decimal"></label>
+        </div>
+        <label>Aktivita<select name="pact-${i}">${ACTIVITY.map((a) => `<option value="${a.v}" ${+p.activity === a.v ? 'selected' : ''}>${a.label}</option>`).join('')}</select></label>
+        <label>Cíl<select name="pgoal-${i}">${Object.entries(GOALS).map(([k, g]) => `<option value="${k}" ${p.goal === k ? 'selected' : ''}>${g.label}</option>`).join('')}</select></label>
+        ${p.sex === 'f' ? `<label class="toggle"><input type="checkbox" name="ppreg-${i}" ${p.preg ? 'checked' : ''}> 🤰 Těhotná${p.preg ? ` – teď ${w ?? '?'}. týden (${trimester(w) || '?'}. trimestr)` : ''}</label>
+          ${p.preg ? `<label>Týden těhotenství (dnes)<input type="number" name="pweek-${i}" value="${w ?? ''}" min="1" max="42" inputmode="numeric"></label>` : ''}` : ''}
+        <label>Vlastní cíl kcal na oběd (nepovinné)<input type="number" name="plunch-${i}" value="${esc(p.lunchKcal || '')}" placeholder="automaticky" inputmode="numeric"></label>
+        <p class="pc-sum">Denně ≈ <b>${dailyKcal(p).toLocaleString('cs-CZ')} kcal</b> · oběd ≈ <b>${lunchKcal(p)} kcal</b>${w != null ? ` <span class="muted">(těhotenství: bez deficitu${trimester(w) > 1 ? ', + energie navíc' : ''})</span>` : ''}</p>
+      </div>`; }).join('')}</div>
       <button type="button" class="btn ghost small" data-action="person-add">+ Přidat osobu</button>
     </fieldset>
     <label>Obchody (oddělené čárkou)<input name="shops" value="${esc(s.shops.join(', '))}"></label>
+    <label>Kde nakupujete (město, pro výběr surovin)<input name="city" value="${esc(s.city || '')}" placeholder="např. vaše město"></label>
     <label>Co nejíme (AI tyto suroviny nikdy nepoužije)<textarea class="autosize" name="avoid" rows="3">${esc(s.avoid)}</textarea></label>
     <label>Co máme rádi<textarea class="autosize" name="likes" rows="2">${esc(s.likes)}</textarea></label>
     <label>Vybavení kuchyně (AI podle toho píše postup)<textarea class="autosize" name="equipment" rows="2">${esc(s.equipment || '')}</textarea></label>
@@ -549,7 +564,7 @@ function viewModal() {
   const r = getRecipe(view.modal);
   if (!r) return '';
   const st = S();
-  const factor = st.settings.portions / (r.servings || 2);
+  const factor = recipeFactor(st.settings.people, r);
   const fav = st.favs.includes(r.id);
   const rating = st.ratings[r.id];
   return `<div class="overlay" data-action="close-bg"><div class="modal" role="dialog">
@@ -565,7 +580,9 @@ function viewModal() {
         <div><b>${r.kcal}</b><span>kcal</span></div><div><b>${r.p} g</b><span>bílkoviny</span></div>
         <div><b>${r.c} g</b><span>sacharidy</span></div><div><b>${r.f} g</b><span>tuky</span></div>
       </div>
-      <p class="muted small">Makra na 1 běžnou porci, orientačně.${(st.settings.people || []).filter((p) => p.f !== 1).map((p) => ` ${esc(p.name)} (${num(p.f)}×): ≈ ${Math.round(r.kcal * p.f)} kcal · ${Math.round(r.p * p.f)} g bílkovin.`).join('')}</p>
+      <p class="muted small">Makra na 1 běžnou porci receptu, orientačně.</p>
+      <div class="person-portions">${(st.settings.people || []).map((p) => { const f = personFactor(p, r); return `<div><b>${esc(p.name)}</b><span>${num(f)}× porce ≈ ${Math.round(r.kcal * f)} kcal · ${Math.round(r.p * f)} g bílkovin</span></div>`; }).join('')}</div>
+      ${anyPregnant(st.settings.people) && pregnancyWarnings(r).length ? `<div class="preg-note">🤰 <b>Pro těhotnou:</b><ul>${pregnancyWarnings(r).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
       <button class="btn primary big wide" data-action="cook" data-id="${r.id}">👨‍🍳 Začít vařit</button>
       <div class="cols">
         <div><h3>Suroviny <span class="muted">· ${portionsText()}</span></h3>
@@ -613,7 +630,7 @@ function viewCook() {
   const c = view.cook;
   const r = c && getRecipe(c.id);
   if (!r) return '';
-  const factor = (S().settings.portions / (r.servings || 2)) * c.factor;
+  const factor = recipeFactor(S().settings.people, r) * c.factor;
   const step = r.steps[c.step];
   const mins = minutesIn(step);
   return `<div class="cook">
@@ -622,6 +639,7 @@ function viewCook() {
       <div class="cook-title">${r.emoji} ${esc(r.name)}${c.factor > 1 ? ' <span class="tag">📦 dvojitá dávka</span>' : ''}</div>
       <button class="icon" data-action="cook-ing" title="Suroviny">📝</button>
     </div>
+    ${anyPregnant(S().settings.people) && pregnancyWarnings(r).length ? `<div class="preg-note small">🤰 ${pregnancyWarnings(r).map(esc).join(' ')}</div>` : ''}
     ${c.showIng ? `<ul class="ing cook-ing">${r.ingredients.map((i) => `<li><span>${esc(i.name)}</span><span>${fmtAmount(i.amount * factor, i.unit, i.label)}</span></li>`).join('')}</ul>` : ''}
     <div class="cook-progress">${r.steps.map((_, i) => `<span class="${i < c.step ? 'past' : i === c.step ? 'now' : ''}"></span>`).join('')}</div>
     <div class="cook-step">
@@ -739,8 +757,8 @@ document.addEventListener('click', async (e) => {
     }
     case 'timer-del': timers.splice(timers.findIndex((t) => t.id === id), 1); updateTimers(); break;
     case 'add-custom': addCustom(); break;
-    case 'person-add': update((s) => { s.settings.people = [...(s.settings.people || []), { name: '', f: 1 }]; s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + p.f, 0) * 100) / 100; }); break;
-    case 'person-del': update((s) => { s.settings.people.splice(+el.dataset.i, 1); s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + p.f, 0) * 100) / 100; }); break;
+    case 'person-add': update((s) => { s.settings.people = [...(s.settings.people || []), { id: `osoba${Date.now().toString(36)}`, name: '', sex: 'f', age: 30, height: 170, weight: 70, activity: 1.35, goal: 'keep' }]; s.settings.portions = s.settings.people.length; }); break;
+    case 'person-del': update((s) => { s.settings.people.splice(+el.dataset.i, 1); s.settings.portions = s.settings.people.length; }); break;
     case 'own-toggle': view.own.open = !view.own.open; if (!view.own.open) stopDictation(); render(); break;
     case 'web-search': {
       const q = (document.getElementById('web-q').value || '').trim();
@@ -941,6 +959,7 @@ function addCustom() {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.id === 'double-toggle') { view.double = el.checked; return; }
+  if (/^(psex|ppreg)-/.test(el.name || '')) { document.querySelector('#settings [type=submit]')?.click(); return; }
   if (el.id === 'f-protein') { view.protein = el.value; render(); return; }
   if (el.id === 'f-cuisine') { view.cuisine = el.value; render(); return; }
   if (el.dataset.action === 'check') {
@@ -974,9 +993,21 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   update((s) => {
-    const people = (s.settings.people || []).map((p, i) => ({ name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, f: +f.get(`pf-${i}`) || 1 }));
-    const portions = Math.round(people.reduce((a, p) => a + p.f, 0) * 100) / 100 || 2;
-    s.settings = { ...s.settings, people, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), equipment: f.get('equipment'), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto' };
+    const people = (s.settings.people || []).map((p, i) => {
+      const sex = f.get(`psex-${i}`) === 'f' ? 'f' : 'm';
+      const preg = sex === 'f' && !!f.get(`ppreg-${i}`);
+      const wk = +f.get(`pweek-${i}`);
+      return {
+        id: p.id || `osoba${Date.now().toString(36)}${i}`,
+        name: (f.get(`pname-${i}`) || '').trim() || `Osoba ${i + 1}`, sex,
+        age: +f.get(`page-${i}`) || p.age, height: +f.get(`ph-${i}`) || p.height, weight: +f.get(`pw-${i}`) || p.weight,
+        activity: +f.get(`pact-${i}`) || p.activity, goal: f.get(`pgoal-${i}`) || p.goal,
+        preg, pregWeek: preg ? (wk || pregWeekNow(p) || 6) : undefined, pregDate: preg ? todayISO() : undefined,
+        lunchKcal: +f.get(`plunch-${i}`) || undefined,
+      };
+    });
+    const portions = people.length;
+    s.settings = { ...s.settings, people, portions, shops: f.get('shops').split(',').map((x) => x.trim()).filter(Boolean), avoid: f.get('avoid'), likes: f.get('likes'), equipment: f.get('equipment'), city: (f.get('city') || '').trim(), geminiKey: f.get('geminiKey').trim(), geminiModel: f.get('geminiModel').trim() || 'auto' };
   });
   toast('Uloženo');
 });
@@ -1038,7 +1069,7 @@ import('./sync.js').then((m) => { syncApi = m; m.initSync(renderSync); })
 // ---------- automatická aktualizace ----------
 // GitHub Pages dovoluje prohlížeči držet soubory 10 minut. Při otevření appky zkontrolujeme, jestli je na webu
 // novější verze (index.html má po každém nasazení nové Last-Modified), stáhneme čerstvé soubory a obnovíme.
-const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
+const APP_FILES = ['index.html', 'css/app.css', 'js/app.js', 'js/ai.js', 'js/tips.js', 'js/nutrition.js', 'js/store.js', 'js/sync.js', 'js/catalog.js', 'js/seed.js', 'js/firebase-config.js', 'data/deals.json', 'manifest.json'];
 async function checkUpdate() {
   if (view.cook) return; // při vaření nerušit
   try {

@@ -2,8 +2,14 @@
 const KEY = 'woknroll-v1';
 
 export const DEFAULT_SETTINGS = {
-  portions: 2.2,      // součet porcí všech lidí (počítá se z people)
-  people: [{ name: 'Já', f: 1.2 }, { name: 'Přítelkyně', f: 1 }],
+  portions: 2,        // počet lidí (Gemini vymýšlí na tolik porcí, velikost porce podle profilu počítá nutrition.js)
+  // Obecné výchozí profily. Skutečné údaje (jména, váha, těhotenství…) se zadávají v Nastavení a ukládají
+  // se jen do soukromého Firestore / prohlížeče – NIKDY je nedávat sem do veřejného kódu.
+  people: [
+    { id: 'osoba1', name: 'Osoba 1', sex: 'm', age: 30, height: 178, weight: 80, activity: 1.35, goal: 'keep' },
+    { id: 'osoba2', name: 'Osoba 2', sex: 'f', age: 30, height: 166, weight: 62, activity: 1.35, goal: 'keep' },
+  ],
+  city: '',           // kde nakupujeme (jen pro Gemini, zadává se v Nastavení)
   geminiKey: '',
   geminiModel: 'auto',
   pexelsKey: '',
@@ -40,7 +46,12 @@ function normalize(raw) {
   s.settings = { ...DEFAULT_SETTINGS, ...(raw?.settings || {}) };
   if (s.settings.geminiModel?.startsWith('gemini-2')) s.settings.geminiModel = 'auto';
   if (!Array.isArray(raw?.settings?.people)) s.settings.people = DEFAULT_SETTINGS.people.map((p) => ({ ...p }));
-  s.settings.portions = Math.round(s.settings.people.reduce((a, p) => a + (+p.f || 1), 0) * 100) / 100 || 2;
+  // starší formát (jen násobek porce) → plný profil
+  s.settings.people = s.settings.people.map((p, i) => ({
+    ...(p.weight ? p : { ...(DEFAULT_SETTINGS.people[i] || DEFAULT_SETTINGS.people[1]), name: p.name || `Osoba ${i + 1}` }),
+    id: p.id || `osoba${i + 1}`,
+  }));
+  s.settings.portions = Math.max(1, s.settings.people.length);
   s.images = {}; s.imgSkip = {}; // fotky už nepoužíváme
   if (s.settings.equipment && !/rýžovar/i.test(s.settings.equipment)) {
     const rc = 'rýžovar (rýže vždy v rýžovaru, poměr 1 šálek rýže : 1,5 šálku vody)';

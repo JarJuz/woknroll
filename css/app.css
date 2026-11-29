@@ -351,3 +351,21 @@ textarea.autosize { resize: none; overflow: hidden; min-height: 44px; line-heigh
 .settings input, .settings select, .settings textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .person { grid-template-columns: minmax(0, 1fr) minmax(0, 120px) auto; }
 .person input, .person select { width: 100%; }
+
+/* profily osob, porce, těhotenství */
+.person-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 10px; background: var(--surface-2); }
+.pc-row { display: flex; gap: 8px; align-items: center; }
+.pc-name { flex: 1; font-weight: 700; }
+.pc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.person-card label { display: grid; gap: 4px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.person-card label.toggle { display: flex; font-size: .9rem; color: var(--text); }
+.person-card input, .person-card select { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-weight: 400; width: 100%; }
+.pc-sum { margin: 0; font-size: .9rem; }
+@media (max-width: 520px) { .pc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.person-portions { display: grid; gap: 6px; margin: 6px 0 12px; }
+.person-portions div { display: flex; justify-content: space-between; gap: 10px; background: var(--surface-2); border-radius: 10px; padding: 8px 12px; font-size: .88rem; flex-wrap: wrap; }
+.person-portions span { color: var(--muted); }
+.preg-note { background: #fde7f0; color: #7a1f47; border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; font-size: .88rem; line-height: 1.45; }
+.preg-note ul { margin: 6px 0 0; padding-left: 18px; }
+.preg-note.small { margin: 10px 0 0; font-size: .8rem; }
+@media (prefers-color-scheme: dark) { .preg-note { background: #3d1a2b; color: #ffc3dc; } }
