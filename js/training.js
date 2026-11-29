@@ -2,7 +2,7 @@
 // detail cviku (fotky, postup, video), návrh tréninku přes Gemini (bezpečný i v těhotenství).
 // Uložení: stejné úložiště jako deník (klíč „idOsoby|datum|w“).
 import { PARTS, exByKey, imgUrl, DB_BASE, PREG_LABEL, PREG_NOTE, est1RM, allExercises, setCustomExercises, BUILTIN_TEMPLATES, isHold, BARS, platesPerSide } from './exercises.js';
-import { pregWeekNow } from './nutrition.js';
+import { pregWeekNow, trimester } from './nutrition.js';
 import { STEPS_CS } from './exercise-steps-cs.js';
 import { timers, updateTimers, unlockAudio } from './cook.js';
 
@@ -36,7 +36,7 @@ const dshort = (d) => new Date(d + 'T12:00:00').toLocaleDateString('cs-CZ', { da
 // ---------- tréninkové dny (šablony) ----------
 function templatesFor(p) {
   const own = (ctx.S().wtemplates || []).filter((t) => t.pid === p.id);
-  const builtin = BUILTIN_TEMPLATES.filter((t) => !t.preg || preg(p));
+  const builtin = BUILTIN_TEMPLATES.filter((t) => !t.preg || (preg(p) && (!t.tri || t.tri.includes(trimester(pregWeekNow(p)))))); // těhotenské sestavy jen pro aktuální trimestr
   return [...own, ...builtin.map((t) => ({ ...t, builtin: true }))];
 }
 const maxReps = (plan) => { const n = String(plan || '').match(/\d+/g); return n ? Math.max(...n.map(Number)) : 0; };

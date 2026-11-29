@@ -115,6 +115,31 @@ export const EXERCISES = [
   E(null, 'Protažení kyčelních flexorů (výpad)', 'nohy', 'doma', 'ok', { hold: true }),
   E(null, 'Dětská pozice (protažení zad)', 'zada', 'doma', 'ok', { hold: true }),
   E(null, 'Jóga / protahování', 'kardio', 'doma', 'ok', { cardio: 2.5 }),
+  // další cviky vhodné v těhotenství (bez lehu na zádech, bez tlaku na břicho a bez skoků)
+  E(null, 'Brániční dýchání', 'bricho', 'doma', 'ok', { hold: true }),
+  E(null, 'Náklopy pánve u zdi', 'bricho', 'doma', 'ok'),
+  E(null, 'Plank o stůl nebo lavici', 'bricho', 'doma', 'ok', { hold: true }),
+  E(null, 'Boční plank z kolen', 'bricho', 'doma', 'ok', { hold: true }),
+  E(null, 'Kroužení pánví na míči', 'bricho', 'doma', 'ok', { hold: true }),
+  E(null, 'Kliky o zeď', 'hrudnik', 'doma', 'ok'),
+  E(null, 'Rozpažování s gumou (pull-apart)', 'zada', 'doma', 'ok'),
+  E(null, 'Přítah jednoručky v opoře o židli', 'zada', 'činky', 'ok'),
+  E(null, 'Tlaky nad hlavu vsedě s lehkými činkami', 'ramena', 'činky', 'ok'),
+  E(null, 'Bicepsový zdvih s gumou', 'biceps', 'doma', 'ok'),
+  E(null, 'Sumo dřep s jednoručkou', 'nohy', 'činky', 'ok'),
+  E(null, 'Dřep u zdi s míčem', 'nohy', 'doma', 'ok'),
+  E(null, 'Výpad vzad s oporou', 'nohy', 'doma', 'ok'),
+  E(null, 'Hluboký podřep s oporou (příprava na porod)', 'nohy', 'doma', 'ok', { hold: true }),
+  E(null, 'Mušle vleže na boku (clamshell)', 'hyzde', 'doma', 'ok'),
+  E(null, 'Most se zády o gauč', 'hyzde', 'doma', 'ok'),
+  E(null, 'Zakopávání na všech čtyřech', 'hyzde', 'doma', 'ok'),
+  E(null, 'Výpony na špičky u zdi', 'lytka', 'doma', 'ok'),
+  E(null, 'Protažení hýždí vsedě (čtyřka)', 'hyzde', 'doma', 'ok', { hold: true }),
+  E(null, 'Úklon ve stoji (protažení boku)', 'zada', 'doma', 'ok', { hold: true }),
+  E(null, 'Kroužení rameny a protažení krku', 'ramena', 'doma', 'ok', { hold: true }),
+  E(null, 'Těhotenská jóga', 'kardio', 'doma', 'ok', { cardio: 2.5 }),
+  E(null, 'Pilates pro těhotné', 'kardio', 'doma', 'ok', { cardio: 3 }),
+  E(null, 'Cvičení ve vodě (aqua aerobik)', 'kardio', 'doma', 'ok', { cardio: 4 }),
 ];
 // Vlastní cviky uživatele (ze stavu appky) – nastavuje training.js
 let CUSTOM = [];
@@ -133,6 +158,30 @@ export const BUILTIN_TEMPLATES = [
     { key: 'Dřep s oporou o židli', sets: 3, reps: '12' }, { key: 'Kliky na kolenou', sets: 3, reps: '8–10' },
     { key: 'Přítahy gumy vsedě', sets: 3, reps: '12' }, { key: 'Unožování vleže na boku', sets: 2, reps: '12 na stranu' },
     { key: 'Side_Lateral_Raise', sets: 2, reps: '12 (lehké činky)' }, { key: 'Kegelovy cviky (pánevní dno)', sets: 2, reps: '10 × 5 s' } ] },
+  { id: 'b-preg-t1', name: '🤰 1. trimestr – celé tělo (25 min)', preg: true, tri: [1], items: [
+    { key: 'Walking_Treadmill', sets: 1, reps: '5 min rozcvička' }, { key: 'Goblet_Squat', sets: 3, reps: '10–12' },
+    { key: 'One-Arm_Dumbbell_Row', sets: 3, reps: '10 na stranu' }, { key: 'Incline_Dumbbell_Press', sets: 3, reps: '10' },
+    { key: 'Mušle vleže na boku (clamshell)', sets: 2, reps: '15 na stranu' }, { key: 'Bird dog (diagonální zvedání)', sets: 2, reps: '8 na stranu' },
+    { key: 'Kegelovy cviky (pánevní dno)', sets: 2, reps: '10 × 5 s' } ] },
+  { id: 'b-preg-t2', name: '🤰 2. trimestr – posilování bez lehu na zádech (25 min)', preg: true, tri: [2], items: [
+    { key: 'Sumo dřep s jednoručkou', sets: 3, reps: '12' }, { key: 'Přítah jednoručky v opoře o židli', sets: 3, reps: '10 na stranu' },
+    { key: 'Tlaky nad hlavu vsedě s lehkými činkami', sets: 3, reps: '10' }, { key: 'Most se zády o gauč', sets: 3, reps: '12' },
+    { key: 'Kliky o zeď', sets: 2, reps: '12' }, { key: 'Plank o stůl nebo lavici', sets: 2, reps: '20–30 s' },
+    { key: 'Kegelovy cviky (pánevní dno)', sets: 2, reps: '10 × 5 s' } ] },
+  { id: 'b-preg-t3', name: '🤰 3. trimestr – šetrně a příprava na porod (15 min)', preg: true, tri: [3], items: [
+    { key: 'Brániční dýchání', sets: 1, reps: '2 min' }, { key: 'Dřep u zdi s míčem', sets: 2, reps: '10' },
+    { key: 'Kroužení pánví na míči', sets: 1, reps: '2 min' }, { key: 'Kočka–kráva', sets: 2, reps: '8' },
+    { key: 'Rozpažování s gumou (pull-apart)', sets: 2, reps: '12' }, { key: 'Hluboký podřep s oporou (příprava na porod)', sets: 3, reps: '20–30 s' },
+    { key: 'Kegelovy cviky (pánevní dno)', sets: 2, reps: '10 × 5 s + 10 rychlých' } ] },
+  { id: 'b-preg-gym', name: '🤰 Posilovna v těhotenství (40 min)', preg: true, items: [
+    { key: 'Elliptical_Trainer', sets: 1, reps: '8 min rozcvička' }, { key: 'Leg_Press', sets: 3, reps: '12 (šikmo, ne naplocho)' },
+    { key: 'Wide-Grip_Lat_Pulldown', sets: 3, reps: '12' }, { key: 'Seated_Cable_Rows', sets: 3, reps: '12' },
+    { key: 'Seated_Dumbbell_Press', sets: 3, reps: '10' }, { key: 'Thigh_Abductor', sets: 2, reps: '15' },
+    { key: 'Face_Pull', sets: 2, reps: '15' }, { key: 'Side_Bridge', sets: 2, reps: '15–20 s (z kolen)' } ] },
+  { id: 'b-preg-back', name: '🤰 Úleva pro bolavá záda (10 min)', preg: true, items: [
+    { key: 'Náklopy pánve u zdi', sets: 2, reps: '10' }, { key: 'Kočka–kráva', sets: 2, reps: '10' },
+    { key: 'Úklon ve stoji (protažení boku)', sets: 1, reps: '20 s na stranu' }, { key: 'Protažení hýždí vsedě (čtyřka)', sets: 1, reps: '30 s na stranu' },
+    { key: 'Kroužení rameny a protažení krku', sets: 1, reps: '1 min' }, { key: 'Dětská pozice (protažení zad)', sets: 1, reps: '60 s' } ] },
   { id: 'b-stretch', name: '🧘 Protažení po tréninku (10 min)', items: [
     { key: 'Protažení hrudníku ve dveřích', sets: 1, reps: '30 s na stranu' }, { key: 'Protažení zadní strany stehen', sets: 1, reps: '30 s na stranu' },
     { key: 'Protažení kyčelních flexorů (výpad)', sets: 1, reps: '30 s na stranu' }, { key: 'Protažení boků (motýlek)', sets: 1, reps: '45 s' },
